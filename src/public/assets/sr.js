@@ -37,7 +37,7 @@ const TABS = {
       "pct"
     ],
     timeColumn: "snapshot_time_utc",
-    limit: 26
+    limit: 27
   }
 };
 

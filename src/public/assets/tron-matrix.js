@@ -58,15 +58,29 @@ function latest() {
 }
 
 function historySql(from, to) {
-  const lines = [`SELECT timestamputc AT TIME ZONE 'Asia/Hong_Kong' AS snapshot_hkt,
-       account_status, realtimeranking, realtimevotes, producedtotal, claimable_trx,
-       (wallet_snapshot->>'trxAvailable')::numeric AS trx_available,
-       (wallet_snapshot->>'trxStaked')::numeric AS trx_staked,
-       (wallet_snapshot->>'trxTotal')::numeric AS trx_total,
-       (wallet_snapshot->>'totalAssetsUsd')::numeric AS total_assets_usd`, source];
+  const hkt = "timestamputc AT TIME ZONE 'Asia/Hong_Kong'";
+  const lines = [`SELECT
+  name,
+  address,
+  realtimeranking,
+  lastcyclevotes,
+  realtimevotes,
+  changevotes,
+  brokerage,
+  voterbrokerage,
+  annualizedrate,
+  producedtotal,
+  producedefficiency,
+  blockreward,
+  claimable_trx,
+  trx_balance,
+  timestamputc,
+  ${hkt} AS timestamphkt`, source,
+    `AND (${hkt})::time >= TIME '07:00'`,
+    `AND (${hkt})::time < TIME '09:00'`];
   if (from) lines.push(`AND timestamputc >= TIMESTAMPTZ '${from} 00:00:00+08'`);
   if (to) lines.push(`AND timestamputc < TIMESTAMPTZ '${to} 00:00:00+08' + INTERVAL '24 hours'`);
-  return [...lines, latestOrder, "LIMIT 48"].join("\n");
+  return [...lines, latestOrder, from || to ? "LIMIT 48" : "LIMIT 1"].join("\n");
 }
 
 let lastSql = historySql("", "");
