@@ -10,13 +10,6 @@ export function ownerAuthorized(authorization: string | undefined, digest: strin
   return timingSafeEqual(createHash("sha256").update(match[1]).digest(), Buffer.from(digest, "hex"));
 }
 
-export async function prepareManualRefresh(pool: Pool) {
-  await pool.query(`CREATE TABLE IF NOT EXISTS public.mstr_manual_refresh (
-    singleton boolean PRIMARY KEY CHECK (singleton),
-    attempted_at timestamptz NOT NULL
-  )`);
-}
-
 export async function runManualRefresh(pool: Pool) {
   const guard = await pool.connect();
   try {

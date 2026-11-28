@@ -1,5 +1,3 @@
-import TronWeb from "tronweb";
-import axios from "axios";
 
 export const BASE = "https://api.trongrid.io";
 export const CONTRACT = "TU3kjFuhtEo42tsCBtfYUAZxoqQ4yuSLQ5";
@@ -41,12 +39,16 @@ export function toUTC(ms: number) {
 }
 
 // ---- axios 调 Trongrid v1 ----
-const client = axios.create({ baseURL: BASE, timeout: 30000 });
-export async function httpGet(path: string, params: Record<string, any> = {}) {
+type EventPage = { data: Record<string, any>[]; meta?: { fingerprint?: string } };
+
+async function httpGet(path: string, params: Record<string, string | number | boolean>, signal: AbortSignal): Promise<EventPage> {
+  const url = new URL(path, BASE);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
   const headers: Record<string, string> = {};
   if (process.env.TRON_PRO_API_KEY) headers["TRON-PRO-API-KEY"] = process.env.TRON_PRO_API_KEY;
-  const res = await client.get(path, { params, headers });
-  return res.data;
+  const response = await fetch(url, { headers, signal, redirect: "error" });
+  if (!response.ok) throw Object.assign(Error("Event request failed"), { response: { status: response.status } });
+  return await response.json() as EventPage;
 }
 
 export function parseAmountsExact(ev: any) {
@@ -65,56 +67,44 @@ export function parseAmountsExact(ev: any) {
   return { strxRaw, trxRaw, strxExact, trxExact, strxFloor, trxFloor, ratioStr };
 }
 
-export async function fetchDWBefore(_tronWeb: any, targetMs: number, lookbackHours: number) {
-  const minTs = targetMs - lookbackHours * 3600 * 1000;
-  const maxTs = targetMs;
+export class Top5Incomplete extends Error {}
+export class Top5Busy extends Error {}
+const pending = new Map<string, Promise<any[]>>();
 
-  let fingerprint = "";
-  const out: any[] = [];
-
-  while (true) {
-    const params: any = {
-      only_confirmed: true,
-      limit: PAGE_LIMIT,
-      min_timestamp: minTs,
-      max_timestamp: maxTs,
-      order_by: "block_timestamp,desc",
-    };
-    if (fingerprint) params.fingerprint = fingerprint;
-
-    // 关键改动：先拿 raw，再强制成 any
-    const raw = await httpGet(`/v1/contracts/${CONTRACT}/events`, params);
-    const res: any = raw;
-
-    const arr: any[] = res?.data || [];
-
-    for (const e of arr) {
-      const ts = Number(e.block_timestamp ?? e.timestamp);
-      if (
-        (e.event_name === "Deposit" || e.event_name === "Withdraw") &&
-        Number.isFinite(ts) &&
-        ts <= targetMs
-      ) {
-        out.push(e);
-      }
-    }
-
-    if (out.length >= 5) break;
-
-    const next: string | undefined = res?.meta?.fingerprint;
-    if (!next) break;
-    fingerprint = next;
-  }
-
-  out.sort((a, b) => {
-    const ta = Number(a.block_timestamp ?? a.timestamp);
-    const tb = Number(b.block_timestamp ?? b.timestamp);
-    return tb - ta;
-  });
-
-  return out.slice(0, 5);
+export function fetchDWBefore(targetMs: number, lookbackHours: number) {
+  const key = targetMs + ":" + lookbackHours;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  if (pending.size >= 6) throw new Top5Busy("Top 5 is busy. Try again shortly.");
+  const job = collectEvents(targetMs, lookbackHours, AbortSignal.timeout(30000)).finally(() => pending.delete(key));
+  pending.set(key, job);
+  return job;
 }
 
-export function newTronWeb() {
-  return new (TronWeb as any).TronWeb({ fullHost: BASE });
+export async function collectEvents(targetMs: number, lookbackHours: number, signal: AbortSignal, get = httpGet) {
+  const minTs = targetMs - lookbackHours * 3600 * 1000;
+  const seen = new Set<string>();
+  const events: any[] = [];
+  let fingerprint: string | undefined;
+  try {
+    for (let page = 0; page < 12; page++) {
+      const params = { only_confirmed: true, limit: PAGE_LIMIT, min_timestamp: minTs,
+        max_timestamp: targetMs, order_by: "block_timestamp,desc", ...(fingerprint ? { fingerprint } : {}) };
+      const response = await get(`/v1/contracts/${CONTRACT}/events`, params, signal);
+      if (!Array.isArray(response?.data)) throw Error("Invalid event response");
+      for (const event of response.data) {
+        const ts = Number(event.block_timestamp ?? event.timestamp);
+        if ((event.event_name === "Deposit" || event.event_name === "Withdraw") && ts >= minTs && ts <= targetMs) events.push(event);
+      }
+      fingerprint = response.meta?.fingerprint;
+      if (events.length >= 5 || !fingerprint) {
+        return events.sort((a, b) => Number(b.block_timestamp ?? b.timestamp) - Number(a.block_timestamp ?? a.timestamp)).slice(0, 5);
+      }
+      if (seen.has(fingerprint)) break;
+      seen.add(fingerprint);
+    }
+  } catch (err) {
+    if (!signal.aborted && err?.code !== "ECONNABORTED") throw err;
+  }
+  throw new Top5Incomplete("Top 5 search incomplete. Try a shorter lookback or retry later.");
 }

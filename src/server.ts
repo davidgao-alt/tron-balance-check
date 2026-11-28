@@ -1,13 +1,11 @@
 // src/server.ts
 import express, { Request, Response } from "express";
-import cors from "cors";
+import { configureWebSecurity } from "./web-security";
 import path from "path";
-import rateLimit from "express-rate-limit";
-import { Pool } from "pg";
 
 import {
   fetchDWBefore,
-  newTronWeb,
+  Top5Busy, Top5Incomplete,
   parseAmountsExact,
   toUTC,
   SRTX_INTEGER_OUTPUT,
@@ -15,8 +13,8 @@ import {
 } from "./lib";
 
 import { safeErrorDetails } from "./upstream-error";
-import { manualRefreshHandler, prepareManualRefresh } from "./mstr-refresh";
-import { createPublicPool, describePublicQueryError, runPublicQuery } from "./public-query";
+import { manualRefreshHandler } from "./mstr-refresh";
+import { createLoginPool, createPublicPool, describePublicQueryError, runPublicQuery } from "./public-query";
 import { mstrColumns, sharplinkColumns } from "./public-tables";
 
 const app = express();
@@ -25,27 +23,8 @@ const app = express();
 const DB_URL = process.env.DATABASE_URL;
 
 const publicPool = createPublicPool(DB_URL, process.env.PUBLIC_QUERY_PASSWORD);
-let pool: Pool | null = null;
-
-if (DB_URL) {
-  pool = new Pool({
-    connectionString: DB_URL,
-    ssl: { rejectUnauthorized: false }, // Render 外部连 Postgres 要开 SSL
-  });
-  console.log("Postgres pool created");
-} else {
-  console.warn(" DATABASE_URL not set, DB features will not work");
-}
-
-// ----------------- 中间件 -----------------
-app.use(cors());
-
-app.use(
-  rateLimit({
-    windowMs: 60 * 1000,
-    max: 30,
-  })
-);
+const refreshPool = createLoginPool(DB_URL, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD);
+configureWebSecurity(app);
 
 app.use(express.json({ inflate: false, limit: "100kb" }));
 
@@ -114,7 +93,22 @@ function publicSql(format: "json" | "csv") {
 
 app.post("/api/sql", publicSql("json"));
 app.post("/api/sql-csv", publicSql("csv"));
-app.get("/api/sql-csv", publicSql("csv"));
+let legacyExports = 0;
+app.get("/api/sql-csv", (req, res, next) => {
+  legacyExports++;
+  if (legacyExports === 1) {
+    const timer = setTimeout(() => {
+      console.info("Legacy CSV GET count", legacyExports);
+      legacyExports = 0;
+    }, 60000);
+    timer.unref();
+  }
+  res.set("Cache-Control", "no-store");
+  if (process.env.ALLOW_LEGACY_CSV_GET !== "true") {
+    return res.set("Allow", "POST").status(405).json({ error: "Use POST /api/sql-csv with SQL in the JSON body." });
+  }
+  next();
+}, publicSql("csv"));
 
 // =============== ① /api/top5 ===============
 
@@ -134,8 +128,10 @@ app.get("/api/top5", async (req: Request, res: Response) => {
     }
 
     const targetMs = Date.parse(`${date}T00:00:00.000Z`);
-    const tronWeb = newTronWeb();
-    const events = await fetchDWBefore(tronWeb, targetMs, lookback);
+    if (!Number.isFinite(targetMs) || new Date(targetMs).toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ error: "Invalid calendar date." });
+    }
+    const events = await fetchDWBefore(targetMs, lookback);
 
     const data = events.map((e: any) => {
       const ts = Number(e.block_timestamp ?? e.timestamp);
@@ -157,6 +153,8 @@ app.get("/api/top5", async (req: Request, res: Response) => {
 
     return res.json({ date, lookback, count: data.length, data });
   } catch (e: any) {
+    if (e instanceof Top5Incomplete) return res.status(504).json({ error: e.message });
+    if (e instanceof Top5Busy) return res.status(429).json({ error: e.message });
     console.error("Top 5 TronGrid request failed", safeErrorDetails(e));
     return res.status(502).json({ error: "Top 5 data is temporarily unavailable." });
   }
@@ -251,7 +249,7 @@ app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
 
 const ownerDigest = process.env.MSTR_REFRESH_PASSWORD_SHA256;
 if (ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) {
-  app.post("/api/mstr-sharplink/refresh", manualRefreshHandler(pool, ownerDigest));
+  app.post("/api/mstr-sharplink/refresh", manualRefreshHandler(refreshPool, ownerDigest));
 }
 
 // =============== SR SNAPSHOT API ===============
@@ -287,14 +285,6 @@ app.get("/health", (_req: Request, res: Response) => {
 
 const PORT = Number(process.env.PORT) || 3000;
 
-async function start() {
-  if (pool && ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) await prepareManualRefresh(pool);
-  app.listen(PORT, () => {
-    console.log(`Server listening on :${PORT}`);
-  });
-}
-
-start().catch(() => {
-  console.error("Failed to initialize the Web service");
-  process.exit(1);
+app.listen(PORT, () => {
+  console.log(`Server listening on :${PORT}`);
 });

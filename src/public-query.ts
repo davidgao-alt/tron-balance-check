@@ -64,23 +64,27 @@ export class PublicResult {
 }
 
 // Public SQL must authenticate as its own restricted login, including on reconnect.
-export function createPublicPool(databaseUrl?: string, password?: string) {
+export function createLoginPool(databaseUrl: string | undefined, user: string, password: string | undefined) {
   if (!databaseUrl || !password) return null;
   const endpoint = new URL(databaseUrl);
   const pool = new Pool({
     host: endpoint.hostname,
     port: Number(endpoint.port || 5432),
     database: decodeURIComponent(endpoint.pathname.slice(1)),
-    user: "public_snapshot_reader",
+    user,
     password,
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: !/^dpg-[a-z0-9]+-[a-z]$/.test(endpoint.hostname), minVersion: "TLSv1.2" },
     max: MAX_CONCURRENT,
-    options: "-c client_connection_check_interval=500ms -c search_path=dashboard_read,public",
+    options: user === "public_snapshot_reader" ? "-c client_connection_check_interval=500ms -c search_path=dashboard_read,public" : "-c search_path=pg_catalog,public",
     connectionTimeoutMillis: 5000,
     statement_timeout: 10000,
   });
   pool.on("error", () => console.warn("Public database connection closed"));
   return pool;
+}
+
+export function createPublicPool(databaseUrl?: string, password?: string) {
+  return createLoginPool(databaseUrl, "public_snapshot_reader", password);
 }
 
 function readResult(client: PoolClient, sql: string, format: Format, signal: AbortSignal): Promise<string> {
