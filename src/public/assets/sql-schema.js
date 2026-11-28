@@ -113,7 +113,6 @@
       ["trx_price_usd", "numeric(38,12)"],
       ["total_assets_usd", "numeric(38,6)"],
       ["assets", "jsonb"],
-      ["raw_json", "jsonb"],
       ["created_at", "timestamp with time zone"],
     ],
     wallet_snapshots: [
@@ -123,7 +122,6 @@
       ["total_assets_usd", "numeric(40,24)"],
       ["total_assets_usd_raw", "text"],
       ["source", "text"],
-      ["raw_json", "jsonb"],
       ["created_at", "timestamp with time zone"],
     ],
     wallet_tokens: [
@@ -147,6 +145,12 @@
     ],
   };
 
+  // The database migration and the browser render the same explicit column list.
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = publishedColumns;
+    return;
+  }
+
   function columnQuery(tables) {
     const names = tables.map(name => "'" + name.replace(/'/g, "''") + "'").join(", ");
     return `SELECT c.relname AS table_name, a.attname AS column_name,
@@ -154,7 +158,7 @@
             FROM pg_catalog.pg_attribute a
             JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relname IN (${names})
+            WHERE n.nspname IN ('dashboard_read', 'public') AND pg_catalog.pg_table_is_visible(c.oid) AND c.relname IN (${names})
               AND a.attnum > 0 AND NOT a.attisdropped
               AND has_column_privilege(c.oid, a.attname, 'SELECT')
             ORDER BY c.relname, a.attnum`;

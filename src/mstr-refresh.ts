@@ -1,3 +1,4 @@
+import { mstrColumns, sharplinkColumns } from "./public-tables";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import type { Pool } from "pg";
@@ -47,8 +48,8 @@ async function collectUnlessRecent(pool: Pool) {
 
     try {
       const inserted = await insertMstrSharplinkToDB(client);
-      const mstr = await client.query("SELECT * FROM mstr_snapshots WHERE id = $1", [inserted.mstrId]);
-      const sharplink = await client.query("SELECT * FROM sharplink_snapshots WHERE id = $1", [inserted.sharplinkId]);
+      const mstr = await client.query(`SELECT ${mstrColumns} FROM mstr_snapshots WHERE id = $1`, [inserted.mstrId]);
+      const sharplink = await client.query(`SELECT ${sharplinkColumns} FROM sharplink_snapshots WHERE id = $1`, [inserted.sharplinkId]);
       return { outcome: "inserted" as const, inserted, mstr: mstr.rows[0], sharplink: sharplink.rows[0] };
     } finally {
       // Count the cooldown from completion, including slow or partially failed attempts.

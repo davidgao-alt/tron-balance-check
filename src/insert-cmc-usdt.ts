@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 import axios from "axios";
 import pg from "pg";
 import "dotenv/config";
@@ -44,9 +45,7 @@ async function insertCmcUsdtToDB() {
     const usdt = response.data?.data?.["825"];
 
     if (!usdt) {
-      throw new Error(
-        `USDT data not found: ${JSON.stringify(response.data)}`
-      );
+      throw new Error("USDT missing from CMC response");
     }
 
     console.log("Inserting CMC USDT snapshot...");
@@ -88,7 +87,7 @@ if (require.main === module) {
       console.log("Inserted snapshot id:", id);
     })
     .catch((err) => {
-      console.error("Unexpected failure:", err);
+      console.error("CMC USDT snapshot failed", safeErrorDetails(err));
       process.exit(1);
     });
 }

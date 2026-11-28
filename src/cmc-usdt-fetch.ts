@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 import axios from "axios";
 import dotenv from "dotenv";
 
@@ -29,9 +30,7 @@ async function fetchUsdtSupply(): Promise<void> {
     const token = response.data?.data?.["825"];
 
     if (!token) {
-      throw new Error(
-        `USDT data not found: ${JSON.stringify(response.data)}`
-      );
+      throw new Error("USDT missing from CMC response");
     }
 
     const output = {
@@ -44,19 +43,7 @@ async function fetchUsdtSupply(): Promise<void> {
 
     console.log(JSON.stringify(output, null, 2));
   } catch (error: any) {
-    if (error.response) {
-      console.error("CMC HTTP status:", error.response.status);
-      console.error(
-        "CMC response:",
-        JSON.stringify(error.response.data, null, 2)
-      );
-    } else {
-      console.error(
-        "CMC request failed:",
-        error instanceof Error ? error.message : String(error)
-      );
-    }
-
+    console.error("CMC quote failed", safeErrorDetails(error));
     process.exitCode = 1;
   }
 }

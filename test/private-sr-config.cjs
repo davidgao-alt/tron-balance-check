@@ -1,3 +1,4 @@
+const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { TronWeb } = require('tronweb');
@@ -27,13 +28,18 @@ test('public SQL requires an independent login even if the owner URL is configur
 
 test('public SQL starts read-only and discards its session when access is denied', async () => {
   const calls = [];
-  const client = {
+  const client = Object.assign(new EventEmitter(), {
+    connection: { stream: new EventEmitter() },
     async query(statement) {
-      calls.push(statement);
-      if (typeof statement === 'object') throw new Error('permission denied');
+      if (typeof statement === 'object') {
+        calls.push({ text: statement.text, queryMode: statement.queryMode });
+        statement.emit('error', new Error('permission denied'));
+      } else {
+        calls.push(statement);
+      }
     },
     release(destroy) { calls.push(destroy); },
-  };
+  });
   await assert.rejects(runPublicQuery({ connect: async () => client }, 'SELECT 1'), /permission denied/);
   assert.deepEqual(calls, ['BEGIN READ ONLY', { text: 'SELECT 1', queryMode: 'extended' }, true]);
 });

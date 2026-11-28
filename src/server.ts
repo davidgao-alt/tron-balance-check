@@ -1,4 +1,3 @@
-
 // src/server.ts
 import express, { Request, Response } from "express";
 import cors from "cors";
@@ -15,9 +14,10 @@ import {
   trimZeros,
 } from "./lib";
 
+import { safeErrorDetails } from "./upstream-error";
 import { manualRefreshHandler, prepareManualRefresh } from "./mstr-refresh";
-
 import { createPublicPool, describePublicQueryError, runPublicQuery } from "./public-query";
+import { mstrColumns, sharplinkColumns } from "./public-tables";
 
 const app = express();
 
@@ -88,69 +88,33 @@ function publicQueryError(res: Response, e: { code?: string }, rawSql: string) {
   return res.status(status).json({ error });
 }
 
-// POST /api/sql  —— 返回 JSON，给页面展示用
-app.post("/api/sql", async (req: Request, res: Response) => {
-  const rawSql = String(req.body?.sql || "");
-  try {
-    if (!publicPool) {
-      return res.status(503).json({ error: "Public query service is not configured" });
+function publicSql(format: "json" | "csv") {
+  return async (req: Request, res: Response) => {
+    const raw = String((req.method === "GET" ? req.query.sql : req.body?.sql) || "");
+    if (!publicPool) return res.status(503).json({ error: "Public query service is not configured" });
+    const norm = normalizeSelect(raw);
+    if (!norm.ok) return res.status(400).json({ error: norm.error });
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once("close", abort);
+    res.set("Cache-Control", "no-store");
+    try {
+      const body = await runPublicQuery(publicPool, norm.sql, format, controller.signal);
+      if (res.destroyed) return;
+      if (format === "csv") res.attachment("query_result.csv");
+      return res.type(format).send(body);
+    } catch (e) {
+      if (!res.destroyed) return publicQueryError(res, e, raw);
+    } finally {
+      res.off("close", abort);
     }
+  };
+}
 
-    const norm = normalizeSelect(rawSql);
-    if (!norm.ok) {
-      return res.status(400).json({ error: norm.error });
-    }
-
-    const r = await runPublicQuery(publicPool, norm.sql);
-
-    return res.json({
-      rows: r.rows,
-      rowCount: r.rowCount,
-      fields: r.fields.map((f: any) => f.name),
-    });
-  } catch (e: any) {
-    return publicQueryError(res, e, rawSql);
-  }
-});
-
-// GET /api/sql-csv  —— 直接下载 CSV 文件
-// 前端是 window.location = "/api/sql-csv?sql=..."
-app.get("/api/sql-csv", async (req: Request, res: Response) => {
-  const rawSql = String(req.query.sql || "");
-  try {
-    if (!publicPool) {
-      return res.status(503).json({ error: "Public query service is not configured" });
-    }
-
-    const norm = normalizeSelect(rawSql);
-    if (!norm.ok) {
-      return res.status(400).json({ error: norm.error });
-    }
-
-    const result = await runPublicQuery(publicPool, norm.sql);
-    const fields = result.fields.map((f: any) => f.name);
-
-    const csvRows: string[] = [];
-    // header
-    csvRows.push(fields.join(","));
-
-    // 每一行数据
-    for (const row of result.rows) {
-      const line = fields
-        .map((f) => JSON.stringify(row[f] ?? "")) // 简单转义
-        .join(",");
-      csvRows.push(line);
-    }
-
-    const csvStr = csvRows.join("\n");
-
-    res.setHeader("Content-Disposition", "attachment; filename=query_result.csv");
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    return res.send(csvStr);
-  } catch (e: any) {
-    return publicQueryError(res, e, rawSql);
-  }
-});
+app.post("/api/sql", publicSql("json"));
+app.post("/api/sql-csv", publicSql("csv"));
+app.get("/api/sql-csv", publicSql("csv"));
 
 // =============== ① /api/top5 ===============
 
@@ -193,8 +157,8 @@ app.get("/api/top5", async (req: Request, res: Response) => {
 
     return res.json({ date, lookback, count: data.length, data });
   } catch (e: any) {
-    console.error(e?.response?.data || e);
-    return res.status(500).json({ error: e?.message || "internal error" });
+    console.error("Top 5 TronGrid request failed", safeErrorDetails(e));
+    return res.status(502).json({ error: "Top 5 data is temporarily unavailable." });
   }
 });
 
@@ -202,11 +166,11 @@ app.get("/api/top5", async (req: Request, res: Response) => {
 
 app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
   try {
-    if (!pool) {
-      return res.status(500).json({ error: "DATABASE_URL not configured" });
+    if (!publicPool) {
+      return res.status(503).json({ error: "Public query service is not configured" });
     }
 
-    const snapRes = await pool.query(
+    const snapRes = await publicPool.query(
       `SELECT id, captured_at, address, total_assets_usd
          FROM wallet_snapshots
         ORDER BY captured_at DESC
@@ -219,7 +183,7 @@ app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
 
     const snapshot = snapRes.rows[0];
 
-    const tokenRes = await pool.query(
+    const tokenRes = await publicPool.query(
       `SELECT token_id,
               token_name,
               token_abbr,
@@ -247,27 +211,27 @@ app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
       tokens: tokenRes.rows,
     });
   } catch (err: any) {
-    console.error(err);
-    return res.status(500).json({ error: err?.message || "Internal server error" });
+    console.error("Wallet latest failed", safeErrorDetails(err));
+    return res.status(500).json({ error: "Wallet snapshot unavailable" });
   }
 });
 
 
 app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
   try {
-    if (!pool) {
-      return res.status(500).json({ error: "DATABASE_URL not configured" });
+    if (!publicPool) {
+      return res.status(500).json({ error: "Public query service is not configured" });
     }
 
     const [mstrRes, sharplinkRes] = await Promise.all([
-      pool.query(
-        `SELECT *
+      publicPool.query(
+        `SELECT ${mstrColumns}
            FROM mstr_snapshots
           ORDER BY timestamp_utc DESC
           LIMIT 1`
       ),
-      pool.query(
-        `SELECT *
+      publicPool.query(
+        `SELECT ${sharplinkColumns}
            FROM sharplink_snapshots
           ORDER BY timestamp_utc DESC
           LIMIT 1`
@@ -279,8 +243,8 @@ app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
       sharplink: sharplinkRes.rows[0] ?? null,
     });
   } catch (e: any) {
-    console.error("mstr-sharplink latest error", e);
-    return res.status(500).json({ error: e.message || "internal error" });
+    console.error("MSTR latest failed", safeErrorDetails(e));
+    return res.status(500).json({ error: "Treasury snapshots unavailable" });
   }
 });
 
@@ -293,11 +257,11 @@ if (ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) {
 // =============== SR SNAPSHOT API ===============
 app.get("/api/sr/latest", async (_req: Request, res: Response) => {
   try {
-    if (!pool) {
-      return res.status(500).json({ error: "DATABASE_URL not configured" });
+    if (!publicPool) {
+      return res.status(503).json({ error: "Public query service is not configured" });
     }
 
-    const result = await pool.query(`
+    const result = await publicPool.query(`
       SELECT 
         id,
         timestamputc,
@@ -311,8 +275,8 @@ app.get("/api/sr/latest", async (_req: Request, res: Response) => {
 
     return res.json(result.rows);
   } catch (e: any) {
-    console.error("sr latest error", e);
-    return res.status(500).json({ error: e.message || "internal error" });
+    console.error("SR latest failed", safeErrorDetails(e));
+    return res.status(500).json({ error: "SR snapshots unavailable" });
   }
 });
 

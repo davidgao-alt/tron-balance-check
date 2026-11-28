@@ -86,7 +86,7 @@
 
   // Turns a failed response into a readable message (429, JSON {error}, or HTTP status).
   async function describeError(res) {
-    if (res.status === 429) {
+    if (res.status === 429 && !(res.headers.get("Content-Type") || "").includes("application/json")) {
       const wait = Number(res.headers.get("Retry-After"));
       return (
         "Too many requests: the server limits how many requests can be made per minute. " +
@@ -271,7 +271,9 @@
     return run(
       { buttons, status, loading: "Preparing CSV…", errorPrefix: "CSV download failed: " },
       async () => {
-        const res = await request(apiOrigin + "/api/sql-csv?sql=" + encodeURIComponent(sql));
+        const res = await request(apiOrigin + "/api/sql-csv", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql })
+        });
         const blob = await res.blob();
         const match = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "");
         const url = URL.createObjectURL(blob);

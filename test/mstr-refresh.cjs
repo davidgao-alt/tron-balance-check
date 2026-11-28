@@ -41,7 +41,7 @@ function refreshPool() {
           return { rowCount };
         }
         if (sql.startsWith("UPDATE public.mstr_manual_refresh")) return { rowCount: 1 };
-        assert.match(sql, /SELECT \* FROM (mstr|sharplink)_snapshots WHERE id = \$1/);
+        assert.match(sql, /SELECT id, timestamp_utc, [a-z_0-9, ]+ FROM (mstr|sharplink)_snapshots WHERE id = \$1/);
         return { rows: [{ id: params[0] }] };
       },
       release(destroy) {
