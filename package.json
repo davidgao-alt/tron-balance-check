@@ -35,5 +35,10 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "overrides": {
+    "express": {
+      "body-parser": "^2.4.0"
+    }
   }
 }

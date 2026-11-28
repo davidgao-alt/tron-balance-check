@@ -15,7 +15,7 @@ import {
   trimZeros,
 } from "./lib";
 
-import { insertMstrSharplinkToDB } from "./insert-mstr-sharplink";
+import { manualRefreshHandler, prepareManualRefresh } from "./mstr-refresh";
 
 import { createPublicPool, describePublicQueryError, runPublicQuery } from "./public-query";
 
@@ -39,7 +39,6 @@ if (DB_URL) {
 
 // ----------------- 中间件 -----------------
 app.use(cors());
-app.use(express.json());
 
 app.use(
   rateLimit({
@@ -47,6 +46,8 @@ app.use(
     max: 30,
   })
 );
+
+app.use(express.json({ inflate: false, limit: "100kb" }));
 
 // 静态文件（你现在的 html 在 src/public 下面）
 app.use(express.static(path.join(process.cwd(), "src/public")));
@@ -284,42 +285,10 @@ app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
 });
 
 
-app.post("/api/mstr-sharplink/refresh", async (_req: Request, res: Response) => {
-  try {
-    if (!pool) {
-      return res.status(500).json({ ok: false, error: "DATABASE_URL not configured" });
-    }
-
-    // 1. 调用共用的插入逻辑（内部自己新建 client）
-    const ids = await insertMstrSharplinkToDB();
-
-    // 2. 再查一次最新的 snapshot（和 /latest 保持一致）
-    const [mstrRes, sharplinkRes] = await Promise.all([
-      pool.query(
-        `SELECT *
-           FROM mstr_snapshots
-          ORDER BY timestamp_utc DESC
-          LIMIT 1`
-      ),
-      pool.query(
-        `SELECT *
-           FROM sharplink_snapshots
-          ORDER BY timestamp_utc DESC
-          LIMIT 1`
-      ),
-    ]);
-
-    return res.json({
-      ok: true,
-      inserted: ids,
-      mstr: mstrRes.rows[0] ?? null,
-      sharplink: sharplinkRes.rows[0] ?? null,
-    });
-  } catch (e: any) {
-    console.error("mstr-sharplink refresh error", e);
-    return res.status(500).json({ ok: false, error: e.message || "internal error" });
-  }
-});
+const ownerDigest = process.env.MSTR_REFRESH_PASSWORD_SHA256;
+if (ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) {
+  app.post("/api/mstr-sharplink/refresh", manualRefreshHandler(pool, ownerDigest));
+}
 
 // =============== SR SNAPSHOT API ===============
 app.get("/api/sr/latest", async (_req: Request, res: Response) => {
@@ -354,6 +323,14 @@ app.get("/health", (_req: Request, res: Response) => {
 
 const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, () => {
-  console.log(`Server listening on :${PORT}`);
+async function start() {
+  if (pool && ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) await prepareManualRefresh(pool);
+  app.listen(PORT, () => {
+    console.log(`Server listening on :${PORT}`);
+  });
+}
+
+start().catch(() => {
+  console.error("Failed to initialize the Web service");
+  process.exit(1);
 });

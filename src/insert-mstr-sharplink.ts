@@ -4,17 +4,18 @@ import { fetchSharplinkSnapshot } from "./sharplink-fetch";
 import pg from "pg";
 
 
-export async function insertMstrSharplinkToDB() {
+export async function insertMstrSharplinkToDB(manualClient?: pg.PoolClient) {
   const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) throw new Error("Missing DATABASE_URL");
+  if (!manualClient && !databaseUrl) throw new Error("Missing DATABASE_URL");
 
-  const client = new pg.Client({
+  const cronClient = manualClient ? null : new pg.Client({
     connectionString: databaseUrl,
     ssl: {
       rejectUnauthorized: false, 
     },
   });
-  await client.connect();
+  if (cronClient) await cronClient.connect();
+  const client = manualClient ?? cronClient;
 
   try {
     // Handle each snapshot independently so one upstream outage cannot
@@ -64,7 +65,7 @@ export async function insertMstrSharplinkToDB() {
       // Older databases used bigint while the official API now reports
       // fractional ETH. Widen once, preserving historical and future precision.
       // Run inside this branch so an unavailable migration cannot block MSTR.
-      await client.query(`DO $migration$
+      if (!manualClient) await client.query(`DO $migration$
         BEGIN
           IF EXISTS (
             SELECT 1 FROM information_schema.columns
@@ -160,7 +161,7 @@ export async function insertMstrSharplinkToDB() {
       sharplinkId: results[1].status === "fulfilled" ? results[1].value : null,
     };
   } finally {
-    await client.end();
+    if (cronClient) await cronClient.end();
   }
 }
 
