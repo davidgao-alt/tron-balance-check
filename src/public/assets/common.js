@@ -123,16 +123,26 @@
     }
   }
 
-  async function runSql(sql, apiOrigin = "") {
-    const data = await requestJson(apiOrigin + "/api/sql", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sql }),
-    });
-    if (!data || !Array.isArray(data.fields) || !Array.isArray(data.rows)) {
-      throw new Error("Unexpected response from server.");
+  async function runSql(sql, apiOrigin = "", timeoutMs = 30000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const data = await requestJson(apiOrigin + "/api/sql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sql }),
+        signal: controller.signal,
+      });
+      if (!data || !Array.isArray(data.fields) || !Array.isArray(data.rows)) {
+        throw new Error("Unexpected response from server.");
+      }
+      return data;
+    } catch (err) {
+      if (controller.signal.aborted) throw new Error("SQL request timed out. Try again.");
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return data;
   }
 
   const STATUS_KINDS = ["loading", "success", "empty", "error"];
