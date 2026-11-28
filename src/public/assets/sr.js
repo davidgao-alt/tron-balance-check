@@ -21,7 +21,7 @@ const TABS = {
       "claimable_trx"
     ],
     timeColumn: "timestamphkt",
-    limit: 28
+    limit: 27
   },
   he: {
     title: "HE Vote Snapshot",
