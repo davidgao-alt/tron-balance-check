@@ -1,11 +1,6 @@
 import { Client } from "pg";
-import { publicColumns } from "./public-tables";
+import { datasets, publicColumns } from "./public-tables";
 
-const datasets = {
-  sr: ["sr_snapshots", "he_vote_snapshots", "troninc_revenue_snapshots"],
-  wallet: ["wallet_snapshots", "wallet_tokens", "cmc_usdt_supply_snapshots"],
-  mstr: ["mstr_snapshots", "sharplink_snapshots"],
-};
 const reader = "public_snapshot_reader";
 const walletKeys = [
   "snapshotTimeUtc", "snapshotTimeHkt", "address", "trxAvailable", "trxStaked", "trxStakedEnergy",

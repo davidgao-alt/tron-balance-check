@@ -151,19 +151,6 @@
     return;
   }
 
-  function columnQuery(tables) {
-    const names = tables.map(name => "'" + name.replace(/'/g, "''") + "'").join(", ");
-    return `SELECT c.relname AS table_name, a.attname AS column_name,
-                   pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type
-            FROM pg_catalog.pg_attribute a
-            JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname IN ('dashboard_read', 'public') AND pg_catalog.pg_table_is_visible(c.oid) AND c.relname IN (${names})
-              AND a.attnum > 0 AND NOT a.attisdropped
-              AND has_column_privilege(c.oid, a.attname, 'SELECT')
-            ORDER BY c.relname, a.attnum`;
-  }
-
   function tableCard(name, columns) {
     const escape = UI.escapeHtml;
     const heading = `<h3>${escape(name)}</h3>`;
@@ -216,10 +203,12 @@
       state = "loading";
       status.textContent = referenceLabel;
       try {
-        const { rows } = await UI.runSql(columnQuery(tables), editor.dataset.queryOrigin, 12000);
+        const { rows } = await UI.requestJson((editor.dataset.queryOrigin || "") + "/api/schema", {
+          signal: AbortSignal.timeout(12000),
+        });
         const columns = Object.fromEntries(tables.map(table => [table, []]));
         for (const row of rows) {
-          columns[row.table_name].push([row.column_name, row.data_type]);
+          columns[row.table_name]?.push([row.column_name, row.data_type]);
         }
         const live = render(columns);
         if (live !== published) content.innerHTML = live;

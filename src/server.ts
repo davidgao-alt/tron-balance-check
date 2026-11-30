@@ -1,5 +1,6 @@
 // src/server.ts
 import express, { Request, Response } from "express";
+import { validateDashboardSql, webTables } from "./dashboard-sql";
 import { configureWebSecurity } from "./web-security";
 import path from "path";
 
@@ -33,33 +34,26 @@ app.use(express.static(path.join(process.cwd(), "src/public")));
 
 // =============== SQL 工具相关 ===============
 
-// 统一的 SQL 校验 + 规范化：
-// - 允许末尾一个分号 ; （会被自动去掉）
-// - 不允许出现多个分号（防止多语句）
-// - 必须是以 SELECT 开头
-function normalizeSelect(raw: string): { ok: boolean; sql: string; error?: string } {
-  if (!raw) return { ok: false, sql: "", error: "SQL is empty" };
+const publishedTables = webTables();
 
-  let s = raw.trim();
-
-  // 去掉末尾一个分号（如果有）
-  if (s.endsWith(";")) {
-    s = s.slice(0, -1).trim();
+app.get("/api/schema", async (_req, res) => {
+  if (!publicPool) return res.status(503).json({ error: "Schema unavailable." });
+  try {
+    const { rows } = await publicPool.query(
+      `SELECT c.relname AS table_name, a.attname AS column_name,
+              pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type
+         FROM pg_catalog.pg_attribute a
+         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'dashboard_read' AND c.relkind = 'v'
+          AND c.relname = ANY($1::text[]) AND a.attnum > 0 AND NOT a.attisdropped
+          AND pg_catalog.has_column_privilege(c.oid, a.attname, 'SELECT')
+        ORDER BY c.relname, a.attnum`, [publishedTables]);
+    res.set("Cache-Control", "public, max-age=60").json({ rows });
+  } catch {
+    res.status(503).json({ error: "Schema unavailable." });
   }
-
-  const lower = s.toLowerCase();
-
-  // 不允许在中间再出现分号
-  if (lower.includes(";")) {
-    return { ok: false, sql: "", error: "Multiple statements are not allowed" };
-  }
-
-  if (!lower.startsWith("select")) {
-    return { ok: false, sql: "", error: "Only read-only SELECT statements are allowed" };
-  }
-
-  return { ok: true, sql: s };
-}
+});
 
 function publicQueryError(res: Response, e: { code?: string }, rawSql: string) {
   console.error("Public query failed", e.code);
@@ -71,15 +65,14 @@ function publicSql(format: "json" | "csv") {
   return async (req: Request, res: Response) => {
     const raw = String((req.method === "GET" ? req.query.sql : req.body?.sql) || "");
     if (!publicPool) return res.status(503).json({ error: "Public query service is not configured" });
-    const norm = normalizeSelect(raw);
-    if (!norm.ok) return res.status(400).json({ error: norm.error });
 
     const controller = new AbortController();
     const abort = () => controller.abort();
     res.once("close", abort);
     res.set("Cache-Control", "no-store");
     try {
-      const body = await runPublicQuery(publicPool, norm.sql, format, controller.signal);
+      await validateDashboardSql(raw, publishedTables);
+      const body = await runPublicQuery(publicPool, raw, format, controller.signal);
       if (res.destroyed) return;
       if (format === "csv") res.attachment("query_result.csv");
       return res.type(format).send(body);

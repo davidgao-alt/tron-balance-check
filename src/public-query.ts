@@ -75,7 +75,7 @@ export function createLoginPool(databaseUrl: string | undefined, user: string, p
     password,
     ssl: { rejectUnauthorized: !/^dpg-[a-z0-9]+-[a-z]$/.test(endpoint.hostname), minVersion: "TLSv1.2" },
     max: MAX_CONCURRENT,
-    options: user === "public_snapshot_reader" ? "-c client_connection_check_interval=500ms -c search_path=dashboard_read,public" : "-c search_path=pg_catalog,public",
+    options: user === "public_snapshot_reader" ? "-c client_connection_check_interval=500ms -c search_path=pg_catalog,dashboard_read -c standard_conforming_strings=on" : "-c search_path=pg_catalog,public",
     connectionTimeoutMillis: 5000,
     statement_timeout: 10000,
   });
