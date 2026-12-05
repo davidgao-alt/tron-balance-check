@@ -18,10 +18,10 @@ test("Top 5 preserves complete short ranges and bounds repeated or unending pagi
 test("concurrent identical requests share an upstream operation and release it on completion", async t => {
   let proceed;
   const reply = new Promise(r => {proceed=r});
-  const request=t.mock.method(globalThis,"fetch",async () => reply);
+  const request=t.mock.method(globalThis,"fetch",async () => { await reply; return Response.json({data:[event]}); });
   const first=fetchDWBefore(time,48);
   assert.equal(first,fetchDWBefore(time,48));
-  proceed({ok:true,json:async()=>({data:[event]})});
+  proceed();
   await first;
   assert.equal(request.mock.callCount(),1);
   await fetchDWBefore(time,48);

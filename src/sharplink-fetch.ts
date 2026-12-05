@@ -1,4 +1,5 @@
 import { safeErrorDetails } from "./upstream-error";
+import { providerListLimit, ProviderResponseTooLarge, readProviderJson } from "./provider-http";
 // sharplink-fetch.ts
 
 // SharpLink ETH API response can evolve,
@@ -88,11 +89,11 @@ async function fetchJsonWithRetry<T>(
         }
         throw Object.assign(new Error(message), { response: { status: res.status } });
       }
-      const data = await res.json() as T;
+      const data = await readProviderJson(res, url, providerListLimit) as T;
       validate?.(data);
       return data;
     } catch (err) {
-      if (err instanceof PermanentHttpError) throw err;
+      if (err instanceof PermanentHttpError || err instanceof ProviderResponseTooLarge) throw err;
       lastError = err;
     } finally {
       clearTimeout(timer);

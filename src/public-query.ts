@@ -1,3 +1,4 @@
+import { PublicQueryLimit, validateDashboardSql, webTables } from "./dashboard-sql";
 import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool, PoolClient, Query, QueryResult } from "pg";
 import { Readable } from "node:stream";
@@ -11,9 +12,7 @@ const onClientError = () => {};
 
 type Format = "json" | "csv";
 
-export class PublicQueryLimit extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
-}
+export { PublicQueryLimit } from "./dashboard-sql";
 
 function capacityError() {
   return new PublicQueryLimit(413, "Result exceeds 5,000 rows or 2 MiB. Select fewer columns or narrow the query.");
@@ -136,13 +135,15 @@ function readResult(client: PoolClient, sql: string, format: Format, signal: Abo
   });
 }
 
-export async function runPublicQuery(pool: Pool, sql: string, format: Format = "json", signal = new AbortController().signal) {
+export async function runPublicQuery(pool: Pool, sql: string, format: Format = "json", signal = new AbortController().signal, tables = webTables()) {
   if (activeQueries >= MAX_CONCURRENT) {
     throw new PublicQueryLimit(429, "Four public queries are already running. Try again shortly.");
   }
   activeQueries++;
   let client: PoolClient;
   try {
+    await validateDashboardSql(sql, tables);
+    if (signal.aborted) throw new PublicQueryLimit(499, "Request closed.");
     client = await pool.connect();
     client.on("error", onClientError);
     if (signal.aborted) throw new PublicQueryLimit(499, "Request closed.");

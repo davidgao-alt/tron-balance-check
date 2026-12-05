@@ -1,5 +1,6 @@
 // Do not forward provider bodies, headers, URLs or free-form messages to logs.
 const transportCodes = new Set([
+  "PROVIDER_RESPONSE_TOO_LARGE",
   "ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "ENOTFOUND", "EAI_AGAIN",
   "ETIMEDOUT", "ERR_NETWORK", "ERR_CANCELED", "ERR_BAD_REQUEST", "ERR_BAD_RESPONSE",
 ]);

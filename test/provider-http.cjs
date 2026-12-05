@@ -4,7 +4,26 @@ const { createServer } = require('node:http');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
-const { createProviderHttp, providerHttp } = require('../dist/provider-http');
+const { createProviderHttp, providerHttp, readProviderJson } = require('../dist/provider-http');
+const { gzipSync } = require('node:zlib');
+
+test('native and Axios readers enforce limits on decoded JSON bytes', async t => {
+  const body = JSON.stringify({ label: 'sample'.repeat(100) });
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Type': 'application/json' });
+    res.end(gzipSync(body));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const http = createProviderHttp(url);
+  for (const read of [async limit => readProviderJson(await fetch(url), url, limit),
+    async limit => (await http.get('/', { maxContentLength: limit })).data]) {
+    assert.deepEqual(await read(Buffer.byteLength(body)), JSON.parse(body));
+    await assert.rejects(read(Buffer.byteLength(body) - 1), { code: 'PROVIDER_RESPONSE_TOO_LARGE' });
+  }
+});
 
 test('wallet cron logs a safe provider failure and still exits with an error', () => {
   const { status, stderr, stdout } = spawnSync(process.execPath, ['-e', `

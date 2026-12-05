@@ -1,6 +1,6 @@
 // src/server.ts
 import express, { Request, Response } from "express";
-import { validateDashboardSql, webTables } from "./dashboard-sql";
+import { webTables } from "./dashboard-sql";
 import { configureWebSecurity } from "./web-security";
 import path from "path";
 
@@ -27,7 +27,6 @@ const publicPool = createPublicPool(DB_URL, process.env.PUBLIC_QUERY_PASSWORD);
 const refreshPool = createLoginPool(DB_URL, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD);
 configureWebSecurity(app);
 
-app.use(express.json({ inflate: false, limit: "100kb" }));
 
 // 静态文件（你现在的 html 在 src/public 下面）
 app.use(express.static(path.join(process.cwd(), "src/public")));
@@ -63,7 +62,8 @@ function publicQueryError(res: Response, e: { code?: string }, rawSql: string) {
 
 function publicSql(format: "json" | "csv") {
   return async (req: Request, res: Response) => {
-    const raw = String((req.method === "GET" ? req.query.sql : req.body?.sql) || "");
+    const input = req.method === "GET" ? req.query.sql : req.body?.sql;
+    const raw = typeof input === "string" ? input : "";
     if (!publicPool) return res.status(503).json({ error: "Public query service is not configured" });
 
     const controller = new AbortController();
@@ -71,8 +71,7 @@ function publicSql(format: "json" | "csv") {
     res.once("close", abort);
     res.set("Cache-Control", "no-store");
     try {
-      await validateDashboardSql(raw, publishedTables);
-      const body = await runPublicQuery(publicPool, raw, format, controller.signal);
+      const body = await runPublicQuery(publicPool, raw, format, controller.signal, publishedTables);
       if (res.destroyed) return;
       if (format === "csv") res.attachment("query_result.csv");
       return res.type(format).send(body);

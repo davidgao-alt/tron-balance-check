@@ -1,5 +1,6 @@
 import cors from "cors";
-import { Express, Request } from "express";
+import { Express, Request, ErrorRequestHandler, json } from "express";
+import { randomUUID } from "node:crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { isIP } from "node:net";
 
@@ -24,6 +25,17 @@ const limit = (max: number, identifier: string) => rateLimit({
   windowMs: 60000, limit: max, keyGenerator: clientKey, identifier,
   standardHeaders: "draft-7", legacyHeaders: false,
 });
+
+const jsonError: ErrorRequestHandler = (err, req, res, _next) => {
+  const status = [400, 413, 415].includes(err.status) ? err.status : 500;
+  const requestId = randomUUID();
+  console.warn("JSON request rejected", { route: req.path, status, requestId });
+  if (res.destroyed) return;
+  const message = status === 413 ? "Request body is too large." :
+    status === 415 ? "Unsupported request encoding." :
+    status === 400 ? "Invalid JSON request." : "Could not read request.";
+  res.set("Cache-Control", "no-store").status(status).json({ error: message, requestId });
+};
 
 export function configureWebSecurity(app: Express) {
   app.disable("x-powered-by");
@@ -50,5 +62,6 @@ export function configureWebSecurity(app: Express) {
   app.use(["/api/sql", "/api/sql-csv", "/api/schema"], limit(60, "sql"));
   app.use("/api/top5", limit(10, "top5"));
   app.use("/api/mstr-sharplink/refresh", limit(6, "refresh"));
+  app.post(["/api/sql", "/api/sql-csv", "/api/mstr-sharplink/refresh"], json({ inflate: false, limit: "100kb" }), jsonError);
   app.use(["/api/wallet/latest", "/api/sr/latest", "/api/mstr-sharplink/latest"], limit(30, "latest"));
 }

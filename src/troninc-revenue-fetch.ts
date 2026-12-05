@@ -9,7 +9,7 @@ import { safeErrorDetails } from "./upstream-error";
 // Local dry run (prints the row, writes nothing):
 //   npx ts-node src/troninc-revenue-fetch.ts
 
-import { providerHttp } from "./provider-http";
+import { providerHttp, ProviderResponseTooLarge } from "./provider-http";
 import TronWeb from "tronweb";
 import { toDecimalString } from "./lib";
 
@@ -49,7 +49,7 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, tries = 4): Pro
       const status = err?.response?.status;
       const retryable = !status || status === 429 || status >= 500;
 
-      if (!retryable || attempt >= tries) {
+      if (err instanceof ProviderResponseTooLarge || !retryable || attempt >= tries) {
         throw err;
       }
 

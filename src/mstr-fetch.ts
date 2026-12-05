@@ -1,4 +1,5 @@
 import { safeErrorDetails } from "./upstream-error";
+import { readProviderJson } from "./provider-http";
 // // mstr-fetch.ts
 
 // function toNumber(x: any): number {
@@ -69,13 +70,10 @@ export async function fetchMstrSnapshot() {
   const mstrUrl = "https://api.strategy.com/btc/mstrKpiData";
   const btcUrl = "https://api.strategy.com/btc/bitcoinKpis";
 
-  const [mstrRes, btcRes] = await Promise.all([
-    fetch(mstrUrl),
-    fetch(btcUrl),
+  const [mstrData, btcData] = await Promise.all([
+    fetch(mstrUrl).then(res => readProviderJson(res, mstrUrl)),
+    fetch(btcUrl).then(res => readProviderJson(res, btcUrl)),
   ]);
-
-  const mstrData = await mstrRes.json();
-  const btcData = await btcRes.json();
 
   const m = mstrData[0];
   const b = btcData.results;

@@ -1,7 +1,10 @@
 import { parse } from "libpg-query";
 import { parse as parse17 } from "libpg-query-17";
-import { PublicQueryLimit } from "./public-query";
 import { datasets } from "./public-tables";
+
+export class PublicQueryLimit extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
 
 export function webTables(host = process.env.RENDER_EXTERNAL_HOSTNAME): string[] {
   switch (host) {
@@ -73,6 +76,7 @@ const shape = new Map(Object.entries(fields).map(([k,v]) => [k, names(v)]));
 const clockValues = names("SVFOP_CURRENT_DATE SVFOP_CURRENT_TIME SVFOP_CURRENT_TIMESTAMP SVFOP_LOCALTIME SVFOP_LOCALTIMESTAMP SVFOP_CURRENT_TIME_N SVFOP_CURRENT_TIMESTAMP_N SVFOP_LOCALTIME_N SVFOP_LOCALTIMESTAMP_N");
 
 export async function validateDashboardSql(sql: string, tables: readonly string[]) {
+  if (Buffer.byteLength(sql, "utf8") > 16 * 1024) throw new PublicQueryLimit(413, "SQL exceeds 16 KiB.");
   if (!sql.trim() || sql.includes("\0")) throw new PublicQueryLimit(400, "Enter a SELECT query.");
   let statements;
   const parseSql = tables === datasets.wallet ? parse17 : parse;

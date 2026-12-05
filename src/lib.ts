@@ -1,4 +1,4 @@
-
+import { readProviderJson } from "./provider-http";
 export const BASE = "https://api.trongrid.io";
 export const CONTRACT = "TU3kjFuhtEo42tsCBtfYUAZxoqQ4yuSLQ5";
 export const PAGE_LIMIT = 200;
@@ -47,8 +47,11 @@ async function httpGet(path: string, params: Record<string, string | number | bo
   const headers: Record<string, string> = {};
   if (process.env.TRON_PRO_API_KEY) headers["TRON-PRO-API-KEY"] = process.env.TRON_PRO_API_KEY;
   const response = await fetch(url, { headers, signal, redirect: "error" });
-  if (!response.ok) throw Object.assign(Error("Event request failed"), { response: { status: response.status } });
-  return await response.json() as EventPage;
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw Object.assign(Error("Event request failed"), { response: { status: response.status } });
+  }
+  return await readProviderJson(response, url.href) as EventPage;
 }
 
 export function parseAmountsExact(ev: any) {

@@ -44,16 +44,32 @@ for (const format of ['csv', 'json']) {
 test('concurrent queries share four slots, and disconnect releases each client', async () => {
   const signals = Array.from({ length: 4 }, () => new AbortController());
   let released = 0;
+  let connected = 0;
+  let ready;
+  const allConnected = new Promise(resolve => { ready = resolve; });
   const pool = { connect: async () => Object.assign(new EventEmitter(), {
     connection: { stream: new EventEmitter() },
-    query() {},
+    query(statement) { if (statement === 'BEGIN READ ONLY' && ++connected === 4) ready(); },
     release(destroy) { assert.equal(destroy, true); released++; },
   }) };
   const pending = signals.map(c => runPublicQuery(pool, 'SELECT 1', 'json', c.signal));
   await assert.rejects(runPublicQuery(pool, 'SELECT 1', 'csv'), { status: 429 });
+  await allConnected;
   signals.forEach(c => c.abort());
   for (const promise of pending) await assert.rejects(promise, { status: 499 });
   assert.equal(released, 4);
+});
+
+test('SQL size, syntax and table permissions are checked before opening a connection', async () => {
+  let connections = 0;
+  const pool = { connect() { connections++; throw Error('connection reached'); } };
+  for (const [sql, status] of [
+    ["SELECT '" + '好'.repeat(5500) + "'", 413], ['SELECT (', 400], ['SELECT * FROM unknown_table', 403]
+  ]) {
+    await assert.rejects(runPublicQuery(pool, sql), { status });
+  }
+  assert.equal(connections, 0);
+  await assert.rejects(runPublicQuery(pool, 'SELECT 1'), /connection reached/);
 });
 
 test('upstream logs retain only numeric status and known error codes', () => {

@@ -32,6 +32,19 @@ test("Wallet grants browser access to the SR SQL routes and sets dashboard respo
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin="https://tronscan-sr-metrics.onrender.com";
   const base="http://127.0.0.1:"+server.address().port;
+  const warn = t.mock.method(console, "warn", () => {});
+  for (const [body, status] of [['{"sql": "private-fixture"', 400], [JSON.stringify({sql: 'private-fixture'.repeat(10000)}), 413]]) {
+    const rejected = await fetch(base + '/api/sql?unused=private-fixture', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body
+    });
+    assert.equal(rejected.status, status);
+    const error = await rejected.json();
+    assert.match(error.requestId, /^[a-f0-9-]{36}$/);
+    assert.doesNotMatch(JSON.stringify(error), /private-fixture/);
+    assert.deepEqual(warn.mock.calls.at(-1).arguments, ['JSON request rejected', {
+      route: '/api/sql', status, requestId: error.requestId
+    }]);
+  }
   for (const route of ["/api/sql","/api/sql-csv"]) {
     const r=await fetch(base+route,{method:"OPTIONS",headers:{Origin:origin,"Access-Control-Request-Method":"POST"}});
     assert.equal(r.status,204);

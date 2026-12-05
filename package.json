@@ -4,6 +4,7 @@
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",
+    "test": "node --test test/*.cjs",
     "start": "node dist/server.js",
     "start-dev": "ts-node src/server.ts",
     "insert-mstr": "ts-node src/insert-mstr-sharplink.ts",
@@ -32,7 +33,7 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=18"
+    "node": "26.x"
   },
   "overrides": {
     "express": {
