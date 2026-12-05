@@ -1,5 +1,6 @@
 // Transitional certificate inventory during the rollout. A certificate is eligible
 // for pinning only after the server proves the DB credential bound to that TLS peer.
+import { X509Certificate } from "node:crypto";
 import { Client } from "pg";
 import type { EventEmitter } from "node:events";
 import type { TLSSocket } from "node:tls";
@@ -18,9 +19,20 @@ export async function connectAndCheckPeer(client: Client) {
   });
   await client.connect();
   const cert = pg.connection.stream.getPeerCertificate();
+  // If the managed role can read the configured server certificate, compare it
+  // directly. The query selects only the public PEM block and never a key.
+  let fileMatch = false;
+  try {
+    const result = await client.query(`SELECT substring(pg_read_file(current_setting('ssl_cert_file'))
+      from '-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----') AS pem`);
+    fileMatch = new X509Certificate(result.rows[0].pem).raw.equals(cert.raw);
+    if (!fileMatch) throw Error("Server TLS certificate differs from its configured file");
+  } catch (err) {
+    if (err.code !== "42501") throw err;
+  }
   console.info("DB TLS inventory", JSON.stringify({
-    bound, issuer: cert.issuer?.CN, subject: cert.subject?.CN,
+    bound, fileMatch, issuer: cert.issuer?.CN, subject: cert.subject?.CN,
     san: cert.subjectaltname, expires: cert.valid_to,
-    der: bound ? cert.raw.toString("base64") : undefined,
+    der: cert.raw.toString("base64"),
   }));
 }
