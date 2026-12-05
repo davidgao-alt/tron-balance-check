@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/insert-mstr-sharplink.ts
 import { databaseOptions } from "../sql/postgres.cjs";
 import { fetchMstrSnapshot } from "./mstr-fetch";
@@ -146,7 +147,7 @@ export async function insertMstrSharplinkToDB(manualClient?: pg.PoolClient) {
     results.forEach((result, i) => {
       if (result.status === "rejected") {
         const label = i === 0 ? "MSTR" : "SharpLink";
-        console.error(`${label} snapshot failed`, result.reason);
+        console.error(`${label} snapshot failed`, safeErrorDetails(result.reason));
         failures.push(label);
       }
     });
@@ -167,7 +168,7 @@ if (require.main === module) {
       console.log("Inserted snapshot ids:", ids);
     })
     .catch((err) => {
-      console.error("Unexpected failure", err);
+      console.error("Treasury collection failed", safeErrorDetails(err));
       process.exit(1);
     });
 }

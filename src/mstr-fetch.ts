@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // // mstr-fetch.ts
 
 // function toNumber(x: any): number {
@@ -114,5 +115,5 @@ export async function fetchMstrSnapshot() {
 if (require.main === module) {
   fetchMstrSnapshot()
     .then((out) => console.log(JSON.stringify(out, null, 2)))
-    .catch(console.error);
+    .catch(err => console.error("Strategy fetch failed", safeErrorDetails(err)));
 }

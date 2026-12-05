@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // sharplink-fetch.ts
 
 // SharpLink ETH API response can evolve,
@@ -83,9 +84,9 @@ async function fetchJsonWithRetry<T>(
         const message = `${label} HTTP ${res.status}`;
         if (res.status >= 400 && res.status < 500 &&
             res.status !== 408 && res.status !== 429) {
-          throw new PermanentHttpError(message);
+          throw Object.assign(new PermanentHttpError(message), { response: { status: res.status } });
         }
-        throw new Error(message);
+        throw Object.assign(new Error(message), { response: { status: res.status } });
       }
       const data = await res.json() as T;
       validate?.(data);
@@ -98,15 +99,12 @@ async function fetchJsonWithRetry<T>(
     }
     if (attempt < attempts) {
       const delayMs = 1500 * 2 ** (attempt - 1);
-      console.warn(`${label} attempt ${attempt}/${attempts} failed: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }; retrying in ${delayMs}ms`);
+      console.warn(`${label} attempt ${attempt}/${attempts} failed; retrying in ${delayMs}ms`, safeErrorDetails(lastError));
       await new Promise(resolve => setTimeout(resolve, delayMs));
     }
   }
-  throw new Error(`${label} failed after ${attempts} attempts: ${
-    lastError instanceof Error ? lastError.message : String(lastError)
-  }`);
+  const { status, code } = safeErrorDetails(lastError);
+  throw Object.assign(new Error(`${label} failed after ${attempts} attempts`), { response: { status }, code });
 }
 
 // Yahoo chartPreviousClose is the close before the requested RANGE, not
@@ -478,8 +476,8 @@ if (require.main === module) {
     })
     .catch((err) => {
       console.error(
-        "Error",
-        err
+        "SharpLink fetch failed",
+        safeErrorDetails(err)
       );
       process.exit(1);
     });

@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/snapshot.ts
 
 import { databaseOptions } from "../sql/postgres.cjs";
@@ -145,7 +146,7 @@ async function fetchStrxDecimals(): Promise<number> {
 
   if (!resultHex) {
     throw new Error(
-      `Unable to read sTRX decimals: ${JSON.stringify(response.data)}`
+      "Unable to read sTRX decimals"
     );
   }
 
@@ -268,13 +269,13 @@ async function fetchCmcPrices() {
 
   if (!Number.isFinite(trxPrice)) {
     throw new Error(
-      `CMC returned an invalid TRX price: ${JSON.stringify(trxAsset)}`
+      "CMC returned an invalid TRX price"
     );
   }
 
   if (!Number.isFinite(strxPrice)) {
     throw new Error(
-      `CMC returned an invalid sTRX price: ${JSON.stringify(strxAsset)}`
+      "CMC returned an invalid sTRX price"
     );
   }
 
@@ -285,22 +286,6 @@ async function fetchCmcPrices() {
     strxLastUpdated: strxAsset?.last_updated ?? null,
     rawResponse: response.data,
   };
-}
-
-function describeError(error: unknown): string {
-  const err = error as any;
-
-  const status = err?.response?.status;
-  const responseData = err?.response?.data;
-  const message = err?.message || String(error);
-
-  return [
-    message,
-    status ? `HTTP ${status}` : null,
-    responseData != null ? JSON.stringify(responseData) : null,
-  ]
-    .filter(Boolean)
-    .join(" | ");
 }
 
 async function main() {
@@ -534,6 +519,6 @@ main().catch((error) => {
    * Do not console.error the complete Axios object because that can
    * expose API keys and produce thousands of lines in Render logs.
    */
-  console.error("Wallet snapshot failed:", describeError(error));
+  console.error("Wallet snapshot failed:", safeErrorDetails(error));
   process.exit(1);
 });

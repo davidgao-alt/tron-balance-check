@@ -12,6 +12,25 @@ test('bounded results preserve fields on empty queries and escape CSV values', (
   assert.equal(csv.finish(fields), 'value\r\n"line one, ""two""\nthree"');
 });
 
+test('CSV protects formula-like headers and values and preserves numeric values and JSON', () => {
+  const suspicious = ['=label', '+label', '-label', '@label', '  =label', '\tvalue', '\rvalue',
+    '\ntext', '\uFEFF＝label', '＋label', '－label', '＠label', '@a,"b"'];
+  const numeric = [-12.5, '-12.50', '+15', '-.125', '-1.25e-3', '-9007199254740993'];
+  for (const value of [...suspicious, ...numeric]) {
+    const csv = new PublicResult('csv');
+    const json = new PublicResult('json');
+    const sampleFields = [{ name: '=header' }];
+    const row = { '=header': value };
+    csv.row(row, sampleFields);
+    json.row(row, sampleFields);
+    let expected = suspicious.includes(value) ? "'" + value : String(value);
+    if (/[",\r\n]/.test(expected)) expected = '"' + expected.replace(/"/g, '""') + '"';
+    assert.equal(csv.finish(sampleFields), "'=header\r\n" + expected);
+    assert.deepEqual(JSON.parse(json.finish(sampleFields)).rows, [row]);
+  }
+  assert.equal(new PublicResult('csv').finish([{ name: '@header' }]), "'@header");
+});
+
 for (const format of ['csv', 'json']) {
   test(format + ' caps row count and measures UTF-8 output bytes', () => {
     const rows = new PublicResult(format);

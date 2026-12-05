@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/troninc-revenue-fetch.ts
 //
 // Snapshot of the Tron Inc. revenue wallet:
@@ -53,7 +54,7 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, tries = 4): Pro
       }
 
       const waitMs = 3000 * attempt;
-      console.log(`${label} failed (${status ?? err?.code ?? err?.message}), retry in ${waitMs / 1000}s...`);
+      console.warn(`${label} failed, retry in ${waitMs / 1000}s`, safeErrorDetails(err));
       await sleep(waitMs);
     }
   }
@@ -225,7 +226,7 @@ async function fetchAssets(address: string) {
 
     return { assets, raw: data };
   } catch (err: any) {
-    console.warn("Tronscan assets list skipped:", err?.message || err);
+    console.warn("Tronscan assets list skipped:", safeErrorDetails(err));
     return null;
   }
 }
@@ -237,7 +238,7 @@ async function fetchSrNames(): Promise<Record<string, string>> {
     for (const w of data?.data || []) names[w.address] = w.name;
     return names;
   } catch (err: any) {
-    console.warn("Tronscan SR names skipped:", err?.message || err);
+    console.warn("Tronscan SR names skipped:", safeErrorDetails(err));
     return {};
   }
 }
@@ -347,7 +348,7 @@ if (require.main === module) {
       console.log(JSON.stringify(summary, null, 2));
     })
     .catch((err) => {
-      console.error("fetch error:", err?.message || err);
+      console.error("fetch error:", safeErrorDetails(err));
       process.exit(1);
     });
 }

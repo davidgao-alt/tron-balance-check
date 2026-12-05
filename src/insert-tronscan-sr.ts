@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/insert-tronscan-sr.ts
 
 import { databaseOptions } from "../sql/postgres.cjs";
@@ -96,7 +97,7 @@ export async function runSrSnapshots() {
       matrixSaved = true;
       if (matrix.witnessDetailUnavailable) failures.push("Tron Matrix witness details");
     } catch (err) {
-      console.error("Tron Matrix snapshot failed:", err instanceof Error ? err.message : "unknown error");
+      console.error("Tron Matrix snapshot failed:", safeErrorDetails(err));
       failures.push("Tron Matrix");
     }
     // If Matrix collection failed, the existing Top 27 path can still save its SR metrics.
@@ -104,7 +105,7 @@ export async function runSrSnapshots() {
       const rows = await fetchSrSnapshot(matrixSaved ? MATRIX_ADDRESS : undefined);
       for (const row of rows) await insertSnapshot(row);
     } catch (err) {
-      console.error("SR snapshot failed:", err instanceof Error ? err.message : "unknown error");
+      console.error("SR snapshot failed:", safeErrorDetails(err));
       failures.push("SR");
     }
     if (failures.length) throw new Error(`Snapshot failures: ${failures.join(", ")}`);
@@ -114,6 +115,6 @@ export async function runSrSnapshots() {
 }
 
 if (require.main === module) runSrSnapshots().catch(err => {
-  console.error(err.message);
+  console.error("SR collection failed", safeErrorDetails(err));
   process.exitCode = 1;
 });

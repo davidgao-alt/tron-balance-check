@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/insert-troninc-revenue.ts
 //
 // Cron entry point: fetch one Tron Inc. revenue wallet snapshot and insert it
@@ -106,6 +107,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("insert error:", err?.message || err);
+  console.error("insert error:", safeErrorDetails(err));
   process.exit(1);
 });

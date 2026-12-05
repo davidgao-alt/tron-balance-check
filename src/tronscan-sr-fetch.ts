@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 // src/tronscan-sr-fetch.ts
 
 import { createProviderHttp, providerHttp } from "./provider-http";
@@ -103,16 +104,12 @@ async function getWitnessDetailSafe(
       const status =
         err?.response?.status;
 
-      const msg =
-        err?.response?.data ||
-        err?.message;
-
       if (status === 429) {
         const waitMs =
           10000 + i * 5000;
 
         console.log(
-          `429 Tronscan rate limit for ${address}, wait ${waitMs / 1000}s then retry...`
+          `429 Tronscan rate limit, wait ${waitMs / 1000}s then retry...`
         );
 
         await sleep(waitMs);
@@ -120,8 +117,8 @@ async function getWitnessDetailSafe(
       }
 
       console.error(
-        `getWitnessDetail failed for ${address}:`,
-        msg
+        "getWitnessDetail failed",
+        safeErrorDetails(err)
       );
 
       throw err;
@@ -154,17 +151,12 @@ async function getRewardSafe(
       const status =
         err?.response?.status;
 
-      const msg =
-        err?.response?.data?.Error ||
-        err?.response?.data ||
-        err?.message;
-
       if (status === 429) {
         const waitMs =
           10000 + i * 5000;
 
         console.log(
-          `429 rate limit for reward ${address}, wait ${waitMs / 1000}s then retry...`
+          `429 rate limit for reward, wait ${waitMs / 1000}s then retry...`
         );
 
         await sleep(waitMs);
@@ -172,8 +164,8 @@ async function getRewardSafe(
       }
 
       console.error(
-        `getReward failed for ${address}:`,
-        msg
+        "getReward failed",
+        safeErrorDetails(err)
       );
 
       throw err;
@@ -206,17 +198,12 @@ async function getTrxBalanceSafe(
       const status =
         err?.response?.status;
 
-      const msg =
-        err?.response?.data?.Error ||
-        err?.response?.data ||
-        err?.message;
-
       if (status === 429) {
         const waitMs =
           10000 + i * 5000;
 
         console.log(
-          `429 rate limit for TRX balance ${address}, wait ${waitMs / 1000}s then retry...`
+          `429 rate limit for TRX balance, wait ${waitMs / 1000}s then retry...`
         );
 
         await sleep(waitMs);
@@ -224,8 +211,8 @@ async function getTrxBalanceSafe(
       }
 
       console.error(
-        `getBalance failed for ${address}:`,
-        msg
+        "getBalance failed",
+        safeErrorDetails(err)
       );
 
       throw err;
@@ -451,7 +438,7 @@ export async function fetchSrSnapshot(excludeAddress?: string) {
 
     return output;
   } catch (err) {
-    console.error("SR fetch failed:", err instanceof Error ? err.message : "upstream error");
+    console.error("SR fetch failed:", safeErrorDetails(err));
 
     throw err;
   }
@@ -476,5 +463,5 @@ if (require.main === module) {
         `rows = ${out.length}`
       );
     })
-    .catch(console.error);
+    .catch(err => { console.error("SR fetch failed", safeErrorDetails(err)); process.exitCode = 1; });
 }

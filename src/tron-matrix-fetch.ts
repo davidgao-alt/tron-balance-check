@@ -1,3 +1,4 @@
+import { safeErrorDetails } from "./upstream-error";
 import { TronWeb } from "tronweb";
 import { fetchWalletFromAccount, tronGridPost, tronscanGet } from "./troninc-revenue-fetch";
 
@@ -50,7 +51,7 @@ export async function fetchMatrixSnapshot() {
     }
     detail = info.data;
   } catch (err) {
-    console.warn("Matrix witness details unavailable:", err instanceof Error ? err.message : "request failed");
+    console.warn("Matrix witness details unavailable:", safeErrorDetails(err));
     witnessDetailUnavailable = true;
   }
 

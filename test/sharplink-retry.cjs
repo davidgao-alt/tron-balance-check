@@ -29,6 +29,19 @@ test('HTTP 200 empty chart retries and recovers', () => scenario([vendor,good],2
 test('persistent chart failure stops after four attempts with diagnostics', () => scenario([vendor],4,/failed after 4 attempts/));
 test('invalid JSON retries', () => scenario([new Response('<html>'),good],2));
 test('network failure retries', () => scenario([new TypeError('fetch failed'),good],2));
+test('retries log only operation, attempt and safe error metadata', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const err = Object.assign(new Error('private body fixture'), {
+    code: 'ECONNRESET', response: { status: 502, data: 'private body fixture' },
+    config: { headers: { authorization: 'private header fixture' } }
+  });
+  await scenario([err, good], 2);
+  assert.equal(warn.mock.callCount(), 1);
+  const [message, details] = warn.mock.calls[0].arguments;
+  assert.match(message, /yahoo sbet attempt 1\/4/);
+  assert.doesNotMatch(message, /private|fixture/);
+  assert.deepEqual(details, { status: 502, code: 'ECONNRESET' });
+});
 test('rate limiting retries', () => scenario([new Response('',{status:429}),good],2));
 test('permanent 403 fails immediately', () => scenario([new Response('',{status:403})],1,/HTTP 403/));
 test('invalid price retries', () => scenario([{chart:{result:[{meta:{symbol:'SBET',currency:'USD',regularMarketPrice:0}}]}},good],2));
