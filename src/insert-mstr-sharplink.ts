@@ -1,3 +1,4 @@
+import { connectAndCheckPeer } from "./check-database-peer";
 // src/insert-mstr-sharplink.ts
 import { fetchMstrSnapshot } from "./mstr-fetch";
 import { fetchSharplinkSnapshot } from "./sharplink-fetch";
@@ -14,7 +15,7 @@ export async function insertMstrSharplinkToDB(manualClient?: pg.PoolClient) {
       rejectUnauthorized: false, 
     },
   });
-  if (cronClient) await cronClient.connect();
+  if (cronClient) await connectAndCheckPeer(cronClient);
   const client = manualClient ?? cronClient;
 
   try {

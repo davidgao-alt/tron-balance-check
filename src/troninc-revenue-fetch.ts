@@ -8,7 +8,7 @@
 // Local dry run (prints the row, writes nothing):
 //   npx ts-node src/troninc-revenue-fetch.ts
 
-import axios from "axios";
+import { providerHttp } from "./provider-http";
 import TronWeb from "tronweb";
 import { toDecimalString } from "./lib";
 
@@ -61,7 +61,7 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, tries = 4): Pro
 
 export async function tronGridPost(path: string, body: Record<string, any>): Promise<any> {
   return withRetry(`TronGrid ${path}`, async () => {
-    const res = await axios.post<any>(
+    const res = await providerHttp.post<any>(
       `${TRONGRID_BASE_URL}${path}`,
       { ...body, visible: true },
       {
@@ -82,7 +82,7 @@ export async function tronGridPost(path: string, body: Record<string, any>): Pro
 
 export async function tronscanGet(path: string, params: Record<string, any>): Promise<any> {
   return withRetry(`Tronscan ${path}`, async () => {
-    const res = await axios.get<any>(`${TRONSCAN_BASE_URL}${path}`, {
+    const res = await providerHttp.get<any>(`${TRONSCAN_BASE_URL}${path}`, {
       params,
       headers: { "TRON-PRO-API-KEY": TRONSCAN_API_KEY },
       timeout: 20_000,

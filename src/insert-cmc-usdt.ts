@@ -1,5 +1,6 @@
+import { connectAndCheckPeer } from "./check-database-peer";
 import { safeErrorDetails } from "./upstream-error";
-import axios from "axios";
+import { providerHttp } from "./provider-http";
 import pg from "pg";
 import "dotenv/config";
 
@@ -25,12 +26,12 @@ async function insertCmcUsdtToDB() {
     },
   });
 
-  await client.connect();
+  await connectAndCheckPeer(client);
 
   try {
     console.log("Fetching CMC USDT snapshot...");
 
-    const response = await axios.get<any>(CMC_URL, {
+    const response = await providerHttp.get<any>(CMC_URL, {
       params: {
         id: 825,
         convert: "USD",

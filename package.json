@@ -23,7 +23,6 @@
     "tronweb": "^6.5.1"
   },
   "devDependencies": {
-    "@types/axios": "^0.9.36",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.5",
     "@types/node": "^24.10.0",
@@ -41,6 +40,9 @@
     },
     "tronweb": {
       "axios": "$axios"
+    },
+    "ethers": {
+      "ws": "8.23.0"
     }
   }
 }

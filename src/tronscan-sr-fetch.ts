@@ -1,6 +1,6 @@
 // src/tronscan-sr-fetch.ts
 
-import axios from "axios";
+import { createProviderHttp, providerHttp } from "./provider-http";
 import TronWeb from "tronweb";
 
 // ======================================================
@@ -48,23 +48,10 @@ const scanHeaders = process.env.TRONSCAN_API_KEY ? { "TRON-PRO-API-KEY": process
 const TRONGRID_API_KEY =
   process.env.TRONGRID_API_KEY || "";
 
-const tronWeb = new TronWeb.TronWeb({
-  fullHost: "https://api.trongrid.io",
-});
-
-// ======================================================
-// set TronGrid API key
-// ======================================================
-
-if (TRONGRID_API_KEY) {
-  tronWeb.setHeader({
-    "TRON-PRO-API-KEY": TRONGRID_API_KEY,
-  });
-} else {
-  console.warn(
-    "Warning: TRONGRID_API_KEY is not set. TronGrid may rate limit requests."
-  );
-}
+const gridHost = "https://api.trongrid.io";
+const grid = new TronWeb.providers.HttpProvider(gridHost);
+grid.instance = createProviderHttp(gridHost, TRONGRID_API_KEY ? { "TRON-PRO-API-KEY": TRONGRID_API_KEY } : {});
+const tronWeb = new TronWeb.TronWeb({ fullNode: grid, solidityNode: grid, eventServer: grid });
 
 // ======================================================
 // sleep
@@ -94,7 +81,7 @@ async function getWitnessDetailSafe(
         `https://apilist.tronscan.org/api/vote/witness?address=${address}`;
 
       const res: any =
-        await axios.get(
+        await providerHttp.get(
           url,
           {
             headers: scanHeaders,
@@ -390,7 +377,7 @@ export async function fetchSrSnapshot(excludeAddress?: string) {
     // ==================================================
 
     const srRes: any =
-      await axios.get(
+      await providerHttp.get(
         "https://apilist.tronscan.org/api/pagewitness",
         {
           params: {

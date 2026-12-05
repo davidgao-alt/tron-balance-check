@@ -1,3 +1,4 @@
+import { connectAndCheckPeer } from "./check-database-peer";
 // src/insert-troninc-revenue.ts
 //
 // Cron entry point: fetch one Tron Inc. revenue wallet snapshot and insert it
@@ -22,7 +23,7 @@ async function main() {
     ssl: { rejectUnauthorized: false },
   });
 
-  await client.connect();
+  await connectAndCheckPeer(client);
 
   try {
     const res = await client.query(

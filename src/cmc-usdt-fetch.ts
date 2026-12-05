@@ -1,5 +1,5 @@
 import { safeErrorDetails } from "./upstream-error";
-import axios from "axios";
+import { providerHttp } from "./provider-http";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -15,7 +15,7 @@ const CMC_URL =
 
 async function fetchUsdtSupply(): Promise<void> {
   try {
-    const response = await axios.get<any>(CMC_URL, {
+    const response = await providerHttp.get<any>(CMC_URL, {
       params: {
         id: "825",
         convert: "USD",
