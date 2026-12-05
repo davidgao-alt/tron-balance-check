@@ -1,5 +1,6 @@
 // src/snapshot.ts
 
+import { databaseOptions } from "../sql/postgres.cjs";
 import { providerHttp } from "./provider-http";
 import { Client } from "pg";
 
@@ -431,12 +432,7 @@ async function main() {
     cmc_raw: prices.rawResponse,
   };
 
-  const client = new Client({
-    connectionString: DB_URL,
-    ssl: {
-      rejectUnauthorized: false,
-    },
-  });
+  const client = new Client(databaseOptions(DB_URL));
 
   await client.connect();
 

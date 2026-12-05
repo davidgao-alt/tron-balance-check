@@ -1,5 +1,5 @@
-import { connectAndCheckPeer } from "./check-database-peer";
 // src/insert-mstr-sharplink.ts
+import { databaseOptions } from "../sql/postgres.cjs";
 import { fetchMstrSnapshot } from "./mstr-fetch";
 import { fetchSharplinkSnapshot } from "./sharplink-fetch";
 import pg from "pg";
@@ -9,13 +9,8 @@ export async function insertMstrSharplinkToDB(manualClient?: pg.PoolClient) {
   const databaseUrl = process.env.DATABASE_URL;
   if (!manualClient && !databaseUrl) throw new Error("Missing DATABASE_URL");
 
-  const cronClient = manualClient ? null : new pg.Client({
-    connectionString: databaseUrl,
-    ssl: {
-      rejectUnauthorized: false, 
-    },
-  });
-  if (cronClient) await connectAndCheckPeer(cronClient);
+  const cronClient = manualClient ? null : new pg.Client(databaseOptions(databaseUrl));
+  if (cronClient) await cronClient.connect();
   const client = manualClient ?? cronClient;
 
   try {

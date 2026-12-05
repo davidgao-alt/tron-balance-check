@@ -1,3 +1,4 @@
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool } from "pg";
 import { execSync } from "child_process";
 
@@ -5,12 +6,7 @@ import { execSync } from "child_process";
 // postgres
 // ======================================================
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false,
-  },
-});
+const pool = new Pool(databaseOptions(process.env.DATABASE_URL));
 
 // ======================================================
 // main

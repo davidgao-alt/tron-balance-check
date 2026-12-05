@@ -1,4 +1,3 @@
-import { connectAndCheckPeer } from "./check-database-peer";
 // src/insert-troninc-revenue.ts
 //
 // Cron entry point: fetch one Tron Inc. revenue wallet snapshot and insert it
@@ -6,6 +5,7 @@ import { connectAndCheckPeer } from "./check-database-peer";
 //
 // Env: DATABASE_URL, TRONGRID_API_KEY, TRONSCAN_API_KEY
 
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Client } from "pg";
 import { fetchTronIncRevenueSnapshot } from "./troninc-revenue-fetch";
 
@@ -18,12 +18,9 @@ if (!DB_URL) {
 async function main() {
   const row = await fetchTronIncRevenueSnapshot();
 
-  const client = new Client({
-    connectionString: DB_URL,
-    ssl: { rejectUnauthorized: false },
-  });
+  const client = new Client(databaseOptions(DB_URL));
 
-  await connectAndCheckPeer(client);
+  await client.connect();
 
   try {
     const res = await client.query(

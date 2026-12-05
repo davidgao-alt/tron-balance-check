@@ -1,4 +1,4 @@
-import { connectAndCheckPeer } from "./check-database-peer";
+import { databaseOptions } from "../sql/postgres.cjs";
 import { safeErrorDetails } from "./upstream-error";
 import { providerHttp } from "./provider-http";
 import pg from "pg";
@@ -19,14 +19,9 @@ async function insertCmcUsdtToDB() {
     throw new Error("Missing CMC_API_KEY");
   }
 
-  const client = new pg.Client({
-    connectionString: databaseUrl,
-    ssl: {
-      rejectUnauthorized: false,
-    },
-  });
+  const client = new pg.Client(databaseOptions(databaseUrl));
 
-  await connectAndCheckPeer(client);
+  await client.connect();
 
   try {
     console.log("Fetching CMC USDT snapshot...");

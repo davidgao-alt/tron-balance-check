@@ -1,3 +1,4 @@
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool, PoolClient, Query, QueryResult } from "pg";
 import { Readable } from "node:stream";
 
@@ -66,14 +67,10 @@ export class PublicResult {
 // Public SQL must authenticate as its own restricted login, including on reconnect.
 export function createLoginPool(databaseUrl: string | undefined, user: string, password: string | undefined) {
   if (!databaseUrl || !password) return null;
-  const endpoint = new URL(databaseUrl);
   const pool = new Pool({
-    host: endpoint.hostname,
-    port: Number(endpoint.port || 5432),
-    database: decodeURIComponent(endpoint.pathname.slice(1)),
+    ...databaseOptions(databaseUrl),
     user,
     password,
-    ssl: { rejectUnauthorized: !/^dpg-[a-z0-9]+-[a-z]$/.test(endpoint.hostname), minVersion: "TLSv1.2" },
     max: MAX_CONCURRENT,
     options: user === "public_snapshot_reader" ? "-c client_connection_check_interval=500ms -c search_path=pg_catalog,dashboard_read -c standard_conforming_strings=on" : "-c search_path=pg_catalog,public",
     connectionTimeoutMillis: 5000,

@@ -1,3 +1,4 @@
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Client } from "pg";
 import { datasets, publicColumns } from "./public-tables";
 
@@ -87,7 +88,7 @@ export async function applyPublicAccess(client: Client, database: keyof typeof d
 }
 
 if (require.main === module) {
-  const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  const client = new Client(databaseOptions(process.env.DATABASE_URL));
   const target = process.argv[2] as keyof typeof datasets;
   (async () => {
     if (!process.env.DATABASE_URL || !Object.prototype.hasOwnProperty.call(datasets, target)) throw Error("Expected DATABASE_URL and sr, wallet or mstr");

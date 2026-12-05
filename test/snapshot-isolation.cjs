@@ -11,7 +11,7 @@ for (const fail of ['MSTR', 'SharpLink', null]) {
     let migrated = false;
     let ended = false;
     const originalUrl = process.env.DATABASE_URL;
-    process.env.DATABASE_URL = 'mock';
+    process.env.DATABASE_URL = 'postgres://mock@localhost/snapshots';
     t.after(() => {
       if (originalUrl === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = originalUrl;

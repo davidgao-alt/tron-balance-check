@@ -1,12 +1,8 @@
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool } from "pg";
 import { fetchHeVotes } from "./fetch-he-votes";
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false,
-  },
-});
+const pool = new Pool(databaseOptions(process.env.DATABASE_URL));
 
 async function main() {
 

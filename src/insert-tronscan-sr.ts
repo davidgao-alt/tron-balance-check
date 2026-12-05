@@ -1,13 +1,11 @@
 // src/insert-tronscan-sr.ts
 
+import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool } from "pg";
 import { fetchMatrixSnapshot, MATRIX_ADDRESS } from "./tron-matrix-fetch";
 import { fetchSrSnapshot } from "./tronscan-sr-fetch";
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+const pool = new Pool(databaseOptions(process.env.DATABASE_URL));
 
 type Snapshot = Partial<Awaited<ReturnType<typeof fetchSrSnapshot>>[number]> & {
   address: string;

@@ -1,4 +1,5 @@
 // Run once with the database administrator URL before replacing the Web service's credentials.
+const { databaseOptions } = require("./postgres.cjs");
 const { Client } = require("pg");
 const { randomBytes, pbkdf2Sync, createHash, createHmac } = require("node:crypto");
 const schema = require(process.cwd() + "/src/public/assets/sql-schema.js");
@@ -14,12 +15,9 @@ function verifier(password) {
 }
 
 async function provision() {
-  const url = new URL(process.env.DATABASE_URL);
   const password = process.env.MSTR_REFRESH_DB_PASSWORD || "";
   if (!/^[A-Za-z0-9_-]{43,}$/.test(password)) throw Error("Missing writer credential");
-  const client = new Client({ connectionString: url.href, ssl: {
-    rejectUnauthorized: !/^dpg-[a-z0-9]+-[a-z]$/.test(url.hostname), minVersion: "TLSv1.2"
-  } });
+  const client = new Client(databaseOptions(process.env.DATABASE_URL));
   await client.connect();
   try {
     await client.query("BEGIN");
