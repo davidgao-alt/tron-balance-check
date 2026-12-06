@@ -25,7 +25,7 @@ test("Wallet grants browser access to the SR SQL routes and sets dashboard respo
   try { configureWebSecurity(app); } finally {
     if (saved) process.env.RENDER_EXTERNAL_HOSTNAME=saved; else delete process.env.RENDER_EXTERNAL_HOSTNAME;
   }
-  app.post(["/api/sql","/api/sql-csv","/api/mstr-sharplink/refresh"], (_req,res) => res.sendStatus(200));
+  app.post(["/api/sql","/api/sql-csv","/api/mstr-sharplink/sql"], (_req,res) => res.sendStatus(200));
   const server = await new Promise((resolve, reject) => {
     const listener = app.listen(0, "127.0.0.1", err => err ? reject(err) : resolve(listener));
   });
@@ -54,6 +54,6 @@ test("Wallet grants browser access to the SR SQL routes and sets dashboard respo
   }
   const other=await fetch(base+"/api/sql",{method:"POST",headers:{Origin:"https://example.org"}});
   assert.equal(other.headers.get("Access-Control-Allow-Origin"),null);
-  const refresh=await fetch(base+"/api/mstr-sharplink/refresh",{method:"POST",headers:{Origin:origin}});
-  assert.equal(refresh.headers.get("Access-Control-Allow-Origin"),null);
+  const treasurySql=await fetch(base+"/api/mstr-sharplink/sql",{method:"POST",headers:{Origin:origin}});
+  assert.equal(treasurySql.headers.get("Access-Control-Allow-Origin"),null);
 });

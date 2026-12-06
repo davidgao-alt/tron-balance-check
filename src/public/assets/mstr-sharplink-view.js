@@ -118,7 +118,6 @@
     ];
 
     // ============ Page elements ============
-    const refreshBtn = document.getElementById("refresh-btn");
     const statusEl = document.getElementById("status-text");
     const mstrEl = document.getElementById("mstr-table");
     const sharplinkEl = document.getElementById("sharplink-table");
@@ -202,7 +201,6 @@
     function loadLatestOnly() {
       return UI.run(
         {
-          buttons: refreshBtn,
           status: statusEl,
           loading: "Loading latest from DB...",
           onError: (err) => {
@@ -214,49 +212,6 @@
           const data = await UI.requestJson("/api/mstr-sharplink/latest");
           showLatest(data);
           UI.setStatus(statusEl, "", "");
-        }
-      );
-    }
-
-    // Refresh fetches the sources and inserts a new snapshot: the button is disabled meanwhile, and on failure the data on the page is kept
-    function refreshAndInsert(password) {
-      return UI.run(
-        {
-          buttons: refreshBtn,
-          status: statusEl,
-          loading: "Refreshing: fetching sources and inserting a new snapshot...",
-          onError: (err) => {
-            UI.setStatus(
-              statusEl,
-              "error",
-              "Refresh failed: " + err.message + ". The data below has not been updated."
-            );
-            jsonRawEl.textContent =
-              "Error while calling /api/mstr-sharplink/refresh:\n" + err.message;
-          },
-        },
-        async () => {
-          const data = await UI.requestJson("/api/mstr-sharplink/refresh", {
-            method: "POST",
-            headers: { Authorization: "Bearer " + password },
-            redirect: "error",
-          });
-          if (data.outcome === "running") {
-            UI.setStatus(statusEl, "", "A refresh is already running.");
-            return;
-          }
-          if (data.outcome === "recent") {
-            showLatest(await UI.requestJson("/api/mstr-sharplink/latest"));
-            UI.setStatus(statusEl, "", "A refresh was attempted in the last minute. Showing the latest saved snapshots.");
-            return;
-          }
-          showLatest(data);
-
-          const idInfo = data.inserted
-            ? ` (MSTR id ${data.inserted.mstrId}, SBET id ${data.inserted.sharplinkId})`
-            : "";
-
-          UI.setStatus(statusEl, "success", "Refreshed at " + UI.timeNow() + idInfo);
         }
       );
     }
@@ -388,20 +343,6 @@
     }
 
     // ============ Events and start-up ============
-    const ownerDialog = document.getElementById("owner-dialog");
-    const ownerForm = document.getElementById("owner-form");
-    const passwordInput = document.getElementById("owner-password");
-    refreshBtn.addEventListener("click", () => ownerDialog.showModal());
-    document.getElementById("cancel-refresh").addEventListener("click", () => ownerDialog.close());
-    ownerDialog.addEventListener("close", () => ownerForm.reset());
-    ownerForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const password = passwordInput.value;
-      ownerForm.reset();
-      ownerDialog.close();
-      refreshAndInsert(password);
-    });
-
     function bindHistory(key, fields, name) {
       const editor = document.getElementById(`${key}-sql`);
       const status = document.getElementById(`${key}-sql-status`);

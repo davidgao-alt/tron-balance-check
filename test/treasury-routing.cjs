@@ -6,9 +6,8 @@ const express = require("express");
 const { Pool } = require("pg");
 const { datasets } = require("../dist/public-tables");
 const publicQuery = require("../dist/public-query");
-const refresh = require("../dist/mstr-refresh");
 
-test("SR routes Treasury reads, exports and owner writes to the dedicated database", async t => {
+test("Treasury serves snapshots and exports through its reader and has no manual write route", async t => {
   const token = randomBytes(32).toString("base64url");
   const cert = new X509Certificate(rootCertificates[0]).raw.toString("base64");
   Object.assign(process.env, {
@@ -43,14 +42,6 @@ test("SR routes Treasury reads, exports and owner writes to the dedicated databa
     await validateDashboardSql(sql, tables);
     return format === "csv" ? "id\r\n17" : '{"rows":[{"id":17}]}';
   });
-  const handler = refresh.manualRefreshHandler;
-  t.mock.method(refresh, "manualRefreshHandler", (pool, digest) => {
-    assert.equal(pool.options.host, "dpg-treasury-a");
-    assert.equal(pool.options.database, "treasury");
-    assert.equal(pool.options.user, "mstr_refresh_writer");
-    assert.equal(pool.options.password, "fixture-writer");
-    return handler(pool, digest);
-  });
   require("../dist/server");
   const server = require("node:http").createServer(app);
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
@@ -67,6 +58,13 @@ test("SR routes Treasury reads, exports and owner writes to the dedicated databa
   assert.equal(await csv.text(), "id\r\n17");
   assert.equal((await post("/sql", "SELECT id FROM sr_snapshots")).status, 403);
   assert.equal((await post("/sql", "SELECT id FROM wallet_tokens")).status, 403);
-  assert.equal((await fetch(base + "/refresh", { method: "POST" })).status, 401);
+  const readsBeforeRefresh = reads.length;
+  for (const headers of [{}, { Authorization: "Bearer " + token }]) {
+    assert.equal((await fetch(base + "/refresh", { method: "POST", headers })).status, 404);
+  }
+  assert.equal(reads.length, readsBeforeRefresh);
+  const page = await fetch(new URL("/mstr-sharplink-view.html", base));
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(await page.text(), /refresh-btn|owner-dialog|type="password"/i);
   assert.equal(new Set(reads).size, 1);
 });

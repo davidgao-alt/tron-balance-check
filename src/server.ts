@@ -15,8 +15,7 @@ import {
 } from "./lib";
 
 import { safeErrorDetails } from "./upstream-error";
-import { manualRefreshHandler } from "./mstr-refresh";
-import { createLoginPool, createPublicPool } from "./public-query";
+import { createPublicPool } from "./public-query";
 import { datasets, mstrColumns, sharplinkColumns } from "./public-tables";
 
 const app = express();
@@ -32,7 +31,7 @@ const walletPool = publishedTables === datasets.wallet ? publicPool : createPubl
   { RENDER: process.env.RENDER, SNAPSHOT_DB_HOST: process.env.WALLET_DB_HOST, SNAPSHOT_DB_CERT: process.env.WALLET_DB_CERT },
 );
 // The standalone Treasury Web uses its primary database. The unified SR Web
-// uses a separately pinned Treasury endpoint for both of these roles.
+// reads from a separately pinned Treasury endpoint.
 const primaryIsTreasury = publishedTables === datasets.mstr ||
   (process.env.RENDER !== "true" && !process.env.MSTR_DATABASE_URL);
 const treasuryUrl = primaryIsTreasury ? DB_URL : process.env.MSTR_DATABASE_URL;
@@ -43,7 +42,6 @@ const treasuryTls = primaryIsTreasury ? process.env : {
 };
 const treasuryReader = primaryIsTreasury ? publicPool :
   createPublicPool(treasuryUrl, process.env.MSTR_PUBLIC_QUERY_PASSWORD, treasuryTls);
-const refreshPool = createLoginPool(treasuryUrl, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD, treasuryTls);
 configureWebSecurity(app);
 
 
@@ -191,12 +189,6 @@ app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
     return res.status(500).json({ error: "Treasury snapshots unavailable" });
   }
 });
-
-
-const ownerDigest = process.env.MSTR_REFRESH_PASSWORD_SHA256;
-if (ownerDigest && /^[a-f0-9]{64}$/.test(ownerDigest)) {
-  app.post("/api/mstr-sharplink/refresh", manualRefreshHandler(refreshPool, ownerDigest));
-}
 
 // =============== SR SNAPSHOT API ===============
 app.get("/api/sr/latest", async (_req: Request, res: Response) => {

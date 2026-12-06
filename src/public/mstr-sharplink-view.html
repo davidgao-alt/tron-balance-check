@@ -17,10 +17,6 @@
     .all-fields {
       margin-top: 14px;
     }
-    #owner-dialog { width: min(25rem, 90vw); border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; }
-    #owner-dialog::backdrop { background: rgb(15 23 42 / 40%); }
-    #owner-dialog form { display: grid; gap: 14px; }
-    #owner-dialog input { width: 100%; }
   </style>
 </head>
 <body>
@@ -30,23 +26,8 @@
       <h1 class="page-title">MSTR &amp; SharpLink</h1>
       <p class="page-sub">Hourly share prices, Strategy's BTC holdings and SharpLink's ETH holdings.</p>
     </div>
-    <div class="card-actions">
-      <span id="latest-fresh" hidden></span>
-      <button id="refresh-btn" class="write" title="Owner access required" aria-haspopup="dialog">Refresh</button>
-    </div>
+    <span id="latest-fresh" hidden></span>
   </header>
-
-  <dialog id="owner-dialog" aria-labelledby="owner-title">
-    <form id="owner-form" method="dialog">
-      <h2 class="card-title" id="owner-title">Refresh snapshots</h2>
-      <label for="owner-password">Owner password</label>
-      <input id="owner-password" type="password" autocomplete="current-password" required autofocus>
-      <div class="card-actions">
-        <button class="secondary" id="cancel-refresh" type="button">Cancel</button>
-        <button class="write" type="submit">Refresh</button>
-      </div>
-    </form>
-  </dialog>
 
   <div id="status-text" class="ui-status"></div>
 
