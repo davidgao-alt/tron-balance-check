@@ -15,8 +15,8 @@ test("Treasury serves snapshots and exports through its reader and has no manual
     RENDER_EXTERNAL_HOSTNAME: "tronscan-sr-metrics.onrender.com",
     DATABASE_URL: "postgres://dpg-sr-a/sr", SNAPSHOT_DB_HOST: "dpg-sr-a",
     SNAPSHOT_DB_CERT: cert, PUBLIC_QUERY_PASSWORD: "fixture-sr",
-    MSTR_DATABASE_URL: "postgres://dpg-treasury-a/treasury", MSTR_DB_HOST: "dpg-treasury-a",
-    MSTR_DB_CERT: cert, MSTR_PUBLIC_QUERY_PASSWORD: "fixture-reader",
+    MSTR_DATABASE_URL: "postgres://dpg-sr-a/treasury", MSTR_DB_HOST: "dpg-sr-a",
+    MSTR_DB_CERT: cert, MSTR_PUBLIC_QUERY_USER: "mstr_snapshot_reader", MSTR_PUBLIC_QUERY_PASSWORD: "fixture-reader",
     MSTR_REFRESH_DB_PASSWORD: "fixture-writer",
     MSTR_REFRESH_PASSWORD_SHA256: createHash("sha256").update(token).digest("hex"),
   });
@@ -24,9 +24,9 @@ test("Treasury serves snapshots and exports through its reader and has no manual
   t.mock.method(express.application, "listen", function () { app = this; });
   const reads = [];
   const read = pool => {
-    assert.equal(pool.options.host, "dpg-treasury-a");
+    assert.equal(pool.options.host, "dpg-sr-a");
     assert.equal(pool.options.database, "treasury");
-    assert.equal(pool.options.user, "public_snapshot_reader");
+    assert.equal(pool.options.user, "mstr_snapshot_reader");
     assert.equal(pool.options.password, "fixture-reader");
     reads.push(pool);
   };

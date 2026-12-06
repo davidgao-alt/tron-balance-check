@@ -40,8 +40,13 @@ const treasuryTls = primaryIsTreasury ? process.env : {
   SNAPSHOT_DB_HOST: process.env.MSTR_DB_HOST,
   SNAPSHOT_DB_CERT: process.env.MSTR_DB_CERT,
 };
+// Only these read-only logins may serve custom SQL, including during cutover.
+const treasuryUser = process.env.MSTR_PUBLIC_QUERY_USER ?? "public_snapshot_reader";
+if (treasuryUser !== "public_snapshot_reader" && treasuryUser !== "mstr_snapshot_reader") {
+  throw Error("Invalid Treasury reader");
+}
 const treasuryReader = primaryIsTreasury ? publicPool :
-  createPublicPool(treasuryUrl, process.env.MSTR_PUBLIC_QUERY_PASSWORD, treasuryTls);
+  createPublicPool(treasuryUrl, process.env.MSTR_PUBLIC_QUERY_PASSWORD, treasuryTls, treasuryUser);
 configureWebSecurity(app);
 
 

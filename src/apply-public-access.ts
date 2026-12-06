@@ -2,7 +2,6 @@ import { databaseOptions } from "../sql/postgres.cjs";
 import { Client } from "pg";
 import { datasets, publicColumns } from "./public-tables";
 
-const reader = "public_snapshot_reader";
 const walletKeys = [
   "snapshotTimeUtc", "snapshotTimeHkt", "address", "trxAvailable", "trxStaked", "trxStakedEnergy",
   "trxStakedBandwidth", "trxDelegatedOut", "trxUnstaking", "trxWithdrawable", "trxTotal",
@@ -37,7 +36,10 @@ function projection(column: string) {
   return column;
 }
 
-export async function applyPublicAccess(client: Client, database: keyof typeof datasets) {
+export async function applyPublicAccess(client: Client, database: keyof typeof datasets, reader = "public_snapshot_reader") {
+  if (reader !== "public_snapshot_reader" && !(database === "mstr" && reader === "mstr_snapshot_reader")) {
+    throw Error("Invalid public query role");
+  }
   const tables = datasets[database];
   if (!tables) throw Error("Expected sr, wallet or mstr");
   await client.query("BEGIN");
@@ -93,7 +95,7 @@ if (require.main === module) {
   (async () => {
     if (!process.env.DATABASE_URL || !Object.prototype.hasOwnProperty.call(datasets, target)) throw Error("Expected DATABASE_URL and sr, wallet or mstr");
     await client.connect();
-    try { await applyPublicAccess(client, target); } finally { await client.end(); }
+    try { await applyPublicAccess(client, target, process.argv[3]); } finally { await client.end(); }
     console.log("Published read access applied:", target);
   })().catch(err => { console.error("Public access migration failed:", err.code || err.name); process.exitCode = 1; });
 }
