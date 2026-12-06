@@ -1,6 +1,7 @@
 // src/server.ts
 import express, { Request, Response } from "express";
 import { webTables } from "./dashboard-sql";
+import { queryRoutes } from "./query-routes";
 import { configureWebSecurity } from "./web-security";
 import path from "path";
 
@@ -15,8 +16,8 @@ import {
 
 import { safeErrorDetails } from "./upstream-error";
 import { manualRefreshHandler } from "./mstr-refresh";
-import { createLoginPool, createPublicPool, describePublicQueryError, runPublicQuery } from "./public-query";
-import { mstrColumns, sharplinkColumns } from "./public-tables";
+import { createLoginPool, createPublicPool } from "./public-query";
+import { datasets, mstrColumns, sharplinkColumns } from "./public-tables";
 
 const app = express();
 
@@ -24,6 +25,12 @@ const app = express();
 const DB_URL = process.env.DATABASE_URL;
 
 const publicPool = createPublicPool(DB_URL, process.env.PUBLIC_QUERY_PASSWORD);
+const publishedTables = webTables();
+const walletPool = publishedTables === datasets.wallet ? publicPool : createPublicPool(
+  process.env.WALLET_DATABASE_URL,
+  process.env.WALLET_PUBLIC_QUERY_PASSWORD,
+  { RENDER: process.env.RENDER, SNAPSHOT_DB_HOST: process.env.WALLET_DB_HOST, SNAPSHOT_DB_CERT: process.env.WALLET_DB_CERT },
+);
 const refreshPool = createLoginPool(DB_URL, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD);
 configureWebSecurity(app);
 
@@ -33,74 +40,8 @@ app.use(express.static(path.join(process.cwd(), "src/public")));
 
 // =============== SQL 工具相关 ===============
 
-const publishedTables = webTables();
-
-app.get("/api/schema", async (_req, res) => {
-  if (!publicPool) return res.status(503).json({ error: "Schema unavailable." });
-  try {
-    const { rows } = await publicPool.query(
-      `SELECT c.relname AS table_name, a.attname AS column_name,
-              pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type
-         FROM pg_catalog.pg_attribute a
-         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'dashboard_read' AND c.relkind = 'v'
-          AND c.relname = ANY($1::text[]) AND a.attnum > 0 AND NOT a.attisdropped
-          AND pg_catalog.has_column_privilege(c.oid, a.attname, 'SELECT')
-        ORDER BY c.relname, a.attnum`, [publishedTables]);
-    res.set("Cache-Control", "public, max-age=60").json({ rows });
-  } catch {
-    res.status(503).json({ error: "Schema unavailable." });
-  }
-});
-
-function publicQueryError(res: Response, e: { code?: string }, rawSql: string) {
-  console.error("Public query failed", e.code);
-  const { status, error } = describePublicQueryError(e, rawSql);
-  return res.status(status).json({ error });
-}
-
-function publicSql(format: "json" | "csv") {
-  return async (req: Request, res: Response) => {
-    const input = req.method === "GET" ? req.query.sql : req.body?.sql;
-    const raw = typeof input === "string" ? input : "";
-    if (!publicPool) return res.status(503).json({ error: "Public query service is not configured" });
-
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    res.once("close", abort);
-    res.set("Cache-Control", "no-store");
-    try {
-      const body = await runPublicQuery(publicPool, raw, format, controller.signal, publishedTables);
-      if (res.destroyed) return;
-      if (format === "csv") res.attachment("query_result.csv");
-      return res.type(format).send(body);
-    } catch (e) {
-      if (!res.destroyed) return publicQueryError(res, e, raw);
-    } finally {
-      res.off("close", abort);
-    }
-  };
-}
-
-app.post("/api/sql", publicSql("json"));
-app.post("/api/sql-csv", publicSql("csv"));
-let legacyExports = 0;
-app.get("/api/sql-csv", (req, res, next) => {
-  legacyExports++;
-  if (legacyExports === 1) {
-    const timer = setTimeout(() => {
-      console.info("Legacy CSV GET count", legacyExports);
-      legacyExports = 0;
-    }, 60000);
-    timer.unref();
-  }
-  res.set("Cache-Control", "no-store");
-  if (process.env.ALLOW_LEGACY_CSV_GET !== "true") {
-    return res.set("Allow", "POST").status(405).json({ error: "Use POST /api/sql-csv with SQL in the JSON body." });
-  }
-  next();
-}, publicSql("csv"));
+app.use("/api", queryRoutes(publicPool, publishedTables));
+app.use("/api/wallet", queryRoutes(walletPool, datasets.wallet));
 
 // =============== ① /api/top5 ===============
 
@@ -156,11 +97,11 @@ app.get("/api/top5", async (req: Request, res: Response) => {
 
 app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
   try {
-    if (!publicPool) {
+    if (!walletPool) {
       return res.status(503).json({ error: "Public query service is not configured" });
     }
 
-    const snapRes = await publicPool.query(
+    const snapRes = await walletPool.query(
       `SELECT id, captured_at, address, total_assets_usd
          FROM wallet_snapshots
         ORDER BY captured_at DESC
@@ -173,7 +114,7 @@ app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
 
     const snapshot = snapRes.rows[0];
 
-    const tokenRes = await publicPool.query(
+    const tokenRes = await walletPool.query(
       `SELECT token_id,
               token_name,
               token_abbr,

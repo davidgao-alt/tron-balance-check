@@ -1,7 +1,7 @@
 ---
 title: "TRON Snapshot Dashboards"
 author: "davidgao-alt/tron-balance-check"
-date: "2026-11-29"
+date: "2026-12-06"
 lang: en-US
 ---
 
@@ -19,8 +19,8 @@ Tron Matrix history shows 16 SR fields from the most recent snapshot taken at or
 
 # sTRX activity and wallet history
 
-- [On-chain sTRX Activity](https://troninc-wallet-event-query.onrender.com/query.html) shows the last five deposits or withdrawals before 00:00 UTC on the selected date.
-- [Wallet Snapshots](https://troninc-wallet-event-query.onrender.com/query.html#sql) shows hourly valuations from `wallet-snapshot-cron`. Open **Schema** for the snapshot and token columns and their join key. Query results can be downloaded as CSV.
+- [On-chain sTRX Activity](https://tronscan-sr-metrics.onrender.com/query.html) shows the last five deposits or withdrawals before 00:00 UTC on the selected date.
+- [Wallet Snapshots](https://tronscan-sr-metrics.onrender.com/query.html#sql) shows hourly valuations from `wallet-snapshot-cron`. Open **Schema** for the snapshot and token columns and their join key. Query results can be downloaded as CSV.
 
 # Treasury and token supply
 

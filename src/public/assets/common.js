@@ -123,11 +123,11 @@
     }
   }
 
-  async function runSql(sql, apiOrigin = "", timeoutMs = 30000) {
+  async function runSql(sql, apiBase = "/api", timeoutMs = 30000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const data = await requestJson(apiOrigin + "/api/sql", {
+      const data = await requestJson(apiBase + "/sql", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sql }),
@@ -238,7 +238,7 @@
   }
 
   // Runs a SQL query and renders the result; on failure the old result is cleared.
-  function runSqlInto({ sql, container, status, buttons, onResult, onError, apiOrigin }) {
+  function runSqlInto({ sql, container, status, buttons, onResult, onError, apiBase }) {
     if (!sql.trim()) {
       setStatus(status, "error", "Please enter a SQL query.");
       return Promise.resolve();
@@ -254,7 +254,7 @@
         },
       },
       async () => {
-        const data = await runSql(sql, apiOrigin);
+        const data = await runSql(sql, apiBase);
         renderTable(container, data);
         setStatus(status, data.rows.length ? "success" : "empty", rowsSummary(data.rows.length));
         if (onResult) onResult(data);
@@ -263,7 +263,7 @@
   }
 
   // Downloads /api/sql-csv as a file; errors stay on the page instead of navigating away.
-  function downloadCsv({ sql, status, buttons, apiOrigin = "" }) {
+  function downloadCsv({ sql, status, buttons, apiBase = "/api" }) {
     if (!sql.trim()) {
       setStatus(status, "error", "Please enter a SQL query.");
       return Promise.resolve();
@@ -271,7 +271,7 @@
     return run(
       { buttons, status, loading: "Preparing CSV…", errorPrefix: "CSV download failed: " },
       async () => {
-        const res = await request(apiOrigin + "/api/sql-csv", {
+        const res = await request(apiBase + "/sql-csv", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql })
         });
         const blob = await res.blob();
@@ -426,8 +426,8 @@
     {
       group: "sTRX",
       items: [
-        { label: "On-chain Activity", host: "wallet", path: "query.html" },
-        { label: "Wallet Snapshots", host: "wallet", path: "query.html#sql" },
+        { label: "On-chain Activity", host: "sr", path: "query.html" },
+        { label: "Wallet Snapshots", host: "sr", path: "query.html#sql" },
       ],
     },
     {

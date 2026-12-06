@@ -16,7 +16,7 @@ function latest() {
   const status = $("latest-status");
   const hide = () => { $("supply").hidden = true; $("latest-fresh").hidden = true; };
   return UI.run({ status, buttons: $("refresh"), onError: hide }, async () => {
-    const { rows } = await UI.runSql(supplySql("", "", 1), apiOrigin);
+    const { rows } = await UI.runSql(supplySql("", "", 1), apiBase);
     const row = rows[0];
     if (!row) {
       hide();
@@ -35,13 +35,13 @@ function latest() {
 }
 
 const query = $("query");
-const apiOrigin = query.dataset.queryOrigin;
+const apiBase = query.dataset.apiBase;
 const status = $("query-status");
 let generatedSql = supplySql("", "", 50);
 query.value = generatedSql;
 
 function panel() {
-  return { apiOrigin, sql: query.value, status, container: $("results"), buttons: $("history").querySelectorAll("button") };
+  return { apiBase, sql: query.value, status, container: $("results"), buttons: $("history").querySelectorAll("button") };
 }
 
 $("filters").onsubmit = event => {

@@ -45,7 +45,7 @@
 
     document.getElementById("btn-run-sql").addEventListener("click", () => {
       UI.runSqlInto({
-        sql: sqlBox.value,
+        apiBase: sqlBox.dataset.apiBase, sql: sqlBox.value,
         container: document.getElementById("tableContainer"),
         status: sqlStatus,
         buttons: sqlButtons,
@@ -59,5 +59,5 @@
     });
 
     document.getElementById("btn-csv").addEventListener("click", () => {
-      UI.downloadCsv({ sql: sqlBox.value, status: sqlStatus, buttons: sqlButtons });
+      UI.downloadCsv({ apiBase: sqlBox.dataset.apiBase, sql: sqlBox.value, status: sqlStatus, buttons: sqlButtons });
     });

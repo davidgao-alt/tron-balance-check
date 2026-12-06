@@ -51,9 +51,8 @@
     </form>
     <details class="collapsible" data-remember="supply-sql">
       <summary>Custom SQL</summary>
-      <p class="muted">Queries run on the wallet service that stores the daily USDT snapshots.</p>
       <textarea id="query" aria-label="Custom SQL" spellcheck="false" rows="9" data-schema-tables="cmc_usdt_supply_snapshots"
-        data-query-origin="https://troninc-wallet-event-query.onrender.com"></textarea>
+        data-api-base="/api/wallet"></textarea>
       <button class="primary" id="run">Run query</button>
     </details>
   </section>

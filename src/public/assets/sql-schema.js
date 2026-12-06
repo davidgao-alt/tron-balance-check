@@ -203,7 +203,7 @@
       state = "loading";
       status.textContent = referenceLabel;
       try {
-        const { rows } = await UI.requestJson((editor.dataset.queryOrigin || "") + "/api/schema", {
+        const { rows } = await UI.requestJson((editor.dataset.apiBase || "/api") + "/schema", {
           signal: AbortSignal.timeout(12000),
         });
         const columns = Object.fromEntries(tables.map(table => [table, []]));

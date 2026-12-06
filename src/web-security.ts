@@ -43,7 +43,7 @@ export function configureWebSecurity(app: Express) {
   const csp = [
     "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'",
     "form-action 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
-    "connect-src 'self'" + (hostname === new URL(sr).hostname ? " https://" + walletHost : ""),
+    "connect-src 'self'",
   ].join("; ");
   const header = process.env.DASHBOARD_CSP_REPORT_ONLY === "true" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
   app.use((_req, res, next) => {
@@ -59,9 +59,10 @@ export function configureWebSecurity(app: Express) {
     app.options(["/api/sql", "/api/sql-csv"], options);
     app.post(["/api/sql", "/api/sql-csv"], options);
   }
-  app.use(["/api/sql", "/api/sql-csv", "/api/schema"], limit(60, "sql"));
+  const sqlWrites = ["/api/sql", "/api/sql-csv", "/api/wallet/sql", "/api/wallet/sql-csv"];
+  app.use([...sqlWrites, "/api/schema", "/api/wallet/schema"], limit(60, "sql"));
   app.use("/api/top5", limit(10, "top5"));
   app.use("/api/mstr-sharplink/refresh", limit(6, "refresh"));
-  app.post(["/api/sql", "/api/sql-csv", "/api/mstr-sharplink/refresh"], json({ inflate: false, limit: "100kb" }), jsonError);
+  app.post([...sqlWrites, "/api/mstr-sharplink/refresh"], json({ inflate: false, limit: "100kb" }), jsonError);
   app.use(["/api/wallet/latest", "/api/sr/latest", "/api/mstr-sharplink/latest"], limit(30, "latest"));
 }

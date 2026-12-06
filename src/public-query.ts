@@ -71,10 +71,10 @@ export class PublicResult {
 }
 
 // Public SQL must authenticate as its own restricted login, including on reconnect.
-export function createLoginPool(databaseUrl: string | undefined, user: string, password: string | undefined) {
+export function createLoginPool(databaseUrl: string | undefined, user: string, password: string | undefined, env = process.env) {
   if (!databaseUrl || !password) return null;
   const pool = new Pool({
-    ...databaseOptions(databaseUrl),
+    ...databaseOptions(databaseUrl, env),
     user,
     password,
     max: MAX_CONCURRENT,
@@ -86,8 +86,8 @@ export function createLoginPool(databaseUrl: string | undefined, user: string, p
   return pool;
 }
 
-export function createPublicPool(databaseUrl?: string, password?: string) {
-  return createLoginPool(databaseUrl, "public_snapshot_reader", password);
+export function createPublicPool(databaseUrl?: string, password?: string, env = process.env) {
+  return createLoginPool(databaseUrl, "public_snapshot_reader", password, env);
 }
 
 function readResult(client: PoolClient, sql: string, format: Format, signal: AbortSignal): Promise<string> {
