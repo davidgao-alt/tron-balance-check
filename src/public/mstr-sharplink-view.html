@@ -89,9 +89,10 @@
           <p class="muted">Default query: the first snapshot in today's 07:30–08:00 HKT window.</p>
         </div>
       </div>
-      <textarea id="mstr-sql" aria-label="MSTR SQL" spellcheck="false" data-schema-tables="mstr_snapshots"></textarea>
+      <textarea id="mstr-sql" aria-label="MSTR SQL" spellcheck="false" data-api-base="/api/mstr-sharplink" data-schema-tables="mstr_snapshots"></textarea>
       <div class="toolbar">
         <button id="run-mstr-sql-btn" class="primary">Run</button>
+        <button id="csv-mstr-btn" type="button">Download CSV</button>
         <span class="ui-status" id="mstr-sql-status" style="margin: 0;"></span>
       </div>
       <div id="mstr-sql-result" style="margin-top: 12px;"></div>
@@ -104,9 +105,10 @@
           <p class="muted">Default query: the first snapshot in today's 07:30–08:00 HKT window.</p>
         </div>
       </div>
-      <textarea id="sharplink-sql" aria-label="SharpLink SQL" spellcheck="false" data-schema-tables="sharplink_snapshots"></textarea>
+      <textarea id="sharplink-sql" aria-label="SharpLink SQL" spellcheck="false" data-api-base="/api/mstr-sharplink" data-schema-tables="sharplink_snapshots"></textarea>
       <div class="toolbar">
         <button id="run-sharplink-sql-btn" class="primary">Run</button>
+        <button id="csv-sharplink-btn" type="button">Download CSV</button>
         <span class="ui-status" id="sharplink-sql-status" style="margin: 0;"></span>
       </div>
       <div id="sharplink-sql-result" style="margin-top: 12px;"></div>

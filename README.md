@@ -24,5 +24,5 @@ Tron Matrix history shows 16 SR fields from the most recent snapshot taken at or
 
 # Treasury and token supply
 
-- [MSTR & SharpLink](https://mstr-sharplink-snapshot.onrender.com/mstr-sharplink-view.html) shows hourly share prices, Strategy’s BTC holdings and SharpLink’s ETH holdings. Anyone can query the history with **Run**. **Refresh** requires the owner password to write new snapshots.
+- [MSTR & SharpLink](https://tronscan-sr-metrics.onrender.com/mstr-sharplink-view.html) shows hourly share prices, Strategy’s BTC holdings and SharpLink’s ETH holdings. Use **Run** to query either history or **Download CSV** to export the current query. **Refresh** requires the owner password to write new snapshots.
 - [CMC USDT supply](https://tronscan-sr-metrics.onrender.com/cmc-usdt.html) shows daily circulating and total supply from CoinMarketCap. Filter snapshots by UTC date, run a custom SQL query or download a CSV.

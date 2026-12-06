@@ -31,7 +31,19 @@ const walletPool = publishedTables === datasets.wallet ? publicPool : createPubl
   process.env.WALLET_PUBLIC_QUERY_PASSWORD,
   { RENDER: process.env.RENDER, SNAPSHOT_DB_HOST: process.env.WALLET_DB_HOST, SNAPSHOT_DB_CERT: process.env.WALLET_DB_CERT },
 );
-const refreshPool = createLoginPool(DB_URL, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD);
+// The standalone Treasury Web uses its primary database. The unified SR Web
+// uses a separately pinned Treasury endpoint for both of these roles.
+const primaryIsTreasury = publishedTables === datasets.mstr ||
+  (process.env.RENDER !== "true" && !process.env.MSTR_DATABASE_URL);
+const treasuryUrl = primaryIsTreasury ? DB_URL : process.env.MSTR_DATABASE_URL;
+const treasuryTls = primaryIsTreasury ? process.env : {
+  RENDER: process.env.RENDER,
+  SNAPSHOT_DB_HOST: process.env.MSTR_DB_HOST,
+  SNAPSHOT_DB_CERT: process.env.MSTR_DB_CERT,
+};
+const treasuryReader = primaryIsTreasury ? publicPool :
+  createPublicPool(treasuryUrl, process.env.MSTR_PUBLIC_QUERY_PASSWORD, treasuryTls);
+const refreshPool = createLoginPool(treasuryUrl, "mstr_refresh_writer", process.env.MSTR_REFRESH_DB_PASSWORD, treasuryTls);
 configureWebSecurity(app);
 
 
@@ -42,6 +54,7 @@ app.use(express.static(path.join(process.cwd(), "src/public")));
 
 app.use("/api", queryRoutes(publicPool, publishedTables));
 app.use("/api/wallet", queryRoutes(walletPool, datasets.wallet));
+app.use("/api/mstr-sharplink", queryRoutes(treasuryReader, datasets.mstr));
 
 // =============== ① /api/top5 ===============
 
@@ -150,18 +163,18 @@ app.get("/api/wallet/latest", async (_req: Request, res: Response) => {
 
 app.get("/api/mstr-sharplink/latest", async (_req: Request, res: Response) => {
   try {
-    if (!publicPool) {
-      return res.status(500).json({ error: "Public query service is not configured" });
+    if (!treasuryReader) {
+      return res.status(503).json({ error: "Public query service is not configured" });
     }
 
     const [mstrRes, sharplinkRes] = await Promise.all([
-      publicPool.query(
+      treasuryReader.query(
         `SELECT ${mstrColumns}
            FROM mstr_snapshots
           ORDER BY timestamp_utc DESC
           LIMIT 1`
       ),
-      publicPool.query(
+      treasuryReader.query(
         `SELECT ${sharplinkColumns}
            FROM sharplink_snapshots
           ORDER BY timestamp_utc DESC

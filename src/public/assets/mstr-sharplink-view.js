@@ -314,7 +314,8 @@
 
     // ============ History: run SQL ============
 
-    function runSqlQuery(sql, targetEl, sqlStatusEl, button, fields, name) {
+    function runSqlQuery(editor, targetEl, sqlStatusEl, buttons, fields, name) {
+      const sql = editor.value;
       if (!sql.trim()) {
         UI.setStatus(sqlStatusEl, "error", "Please enter a SQL query.");
         targetEl.innerHTML = "";
@@ -323,7 +324,7 @@
 
       return UI.run(
         {
-          buttons: button,
+          buttons,
           status: sqlStatusEl,
           loading: "Running...",
           onError: (err) => {
@@ -332,7 +333,7 @@
           },
         },
         async () => {
-          const data = await UI.runSql(sql);
+          const data = await UI.runSql(sql, editor.dataset.apiBase);
           UI.setStatus(
             sqlStatusEl,
             data.rows.length ? "success" : "empty",
@@ -401,29 +402,20 @@
       refreshAndInsert(password);
     });
 
-    const mstrRunBtn = document.getElementById("run-mstr-sql-btn");
-    mstrRunBtn.addEventListener("click", () => {
-      runSqlQuery(
-        document.getElementById("mstr-sql").value,
-        document.getElementById("mstr-sql-result"),
-        document.getElementById("mstr-sql-status"),
-        mstrRunBtn,
-        MSTR_FIELDS,
-        "MSTR"
-      );
-    });
+    function bindHistory(key, fields, name) {
+      const editor = document.getElementById(`${key}-sql`);
+      const status = document.getElementById(`${key}-sql-status`);
+      const result = document.getElementById(`${key}-sql-result`);
+      const run = document.getElementById(`run-${key}-sql-btn`);
+      const csv = document.getElementById(`csv-${key}-btn`);
+      const buttons = [run, csv];
+      run.addEventListener("click", () => runSqlQuery(editor, result, status, buttons, fields, name));
+      csv.addEventListener("click", () => UI.downloadCsv({
+        sql: editor.value, apiBase: editor.dataset.apiBase, status, buttons,
+      }));
+    }
 
-    const sharplinkRunBtn = document.getElementById("run-sharplink-sql-btn");
-    sharplinkRunBtn.addEventListener("click", () => {
-      runSqlQuery(
-        document.getElementById("sharplink-sql").value,
-        document.getElementById("sharplink-sql-result"),
-        document.getElementById("sharplink-sql-status"),
-        sharplinkRunBtn,
-        SHARPLINK_FIELDS,
-        "SharpLink"
-      );
-    });
-
+    bindHistory("mstr", MSTR_FIELDS, "MSTR");
+    bindHistory("sharplink", SHARPLINK_FIELDS, "SharpLink");
     initDefaultSqlForQueries();
     loadLatestOnly();

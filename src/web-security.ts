@@ -59,8 +59,9 @@ export function configureWebSecurity(app: Express) {
     app.options(["/api/sql", "/api/sql-csv"], options);
     app.post(["/api/sql", "/api/sql-csv"], options);
   }
-  const sqlWrites = ["/api/sql", "/api/sql-csv", "/api/wallet/sql", "/api/wallet/sql-csv"];
-  app.use([...sqlWrites, "/api/schema", "/api/wallet/schema"], limit(60, "sql"));
+  const queryBases = ["/api", "/api/wallet", "/api/mstr-sharplink"];
+  const sqlWrites = queryBases.flatMap(base => [base + "/sql", base + "/sql-csv"]);
+  app.use([...sqlWrites, ...queryBases.map(base => base + "/schema")], limit(60, "sql"));
   app.use("/api/top5", limit(10, "top5"));
   app.use("/api/mstr-sharplink/refresh", limit(6, "refresh"));
   app.post([...sqlWrites, "/api/mstr-sharplink/refresh"], json({ inflate: false, limit: "100kb" }), jsonError);

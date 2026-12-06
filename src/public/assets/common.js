@@ -405,8 +405,7 @@
 
   // ---------- site navigation (one bar on every page) ----------
 
-  // The dashboards run on three Render services; pages on another service are linked absolutely
-  // so their /api calls reach the right database.
+  // Keep links from the legacy Render hosts pointing to the unified SR Web.
   const HOSTS = {
     sr: "tronscan-sr-metrics.onrender.com",
     wallet: "troninc-wallet-event-query.onrender.com",
@@ -433,7 +432,7 @@
     {
       group: "Treasury",
       items: [
-        { label: "MSTR & SharpLink", host: "mstr", path: "mstr-sharplink-view.html" },
+        { label: "MSTR & SharpLink", host: "sr", path: "mstr-sharplink-view.html" },
         { label: "USDT Supply", host: "sr", path: "cmc-usdt.html" },
       ],
     },
