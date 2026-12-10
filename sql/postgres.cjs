@@ -24,7 +24,7 @@ function databaseOptions(databaseUrl, env = process.env) {
     ssl.ca = certs.map(cert => cert.toString());
     ssl.checkServerIdentity = (hostname, peer) => {
       if (hostname !== url.hostname || !certs.some(cert => cert.raw.equals(peer.raw))) {
-        return Error("Unexpected private database TLS identity");
+        return Object.assign(Error("Unexpected private database TLS identity"), { code: "DB_TLS_PIN_MISMATCH" });
       }
     };
   }

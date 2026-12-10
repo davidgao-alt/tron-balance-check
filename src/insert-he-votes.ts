@@ -1,6 +1,7 @@
 import { databaseOptions } from "../sql/postgres.cjs";
 import { Pool } from "pg";
 import { fetchHeVotes } from "./fetch-he-votes";
+import { safeErrorDetails } from "./upstream-error";
 
 const pool = new Pool(databaseOptions(process.env.DATABASE_URL));
 
@@ -88,7 +89,7 @@ async function main() {
 
   } catch (err) {
 
-    console.error("HE vote snapshot failed", err instanceof Error ? err.name : "Error");
+    console.error("HE vote snapshot failed", safeErrorDetails(err));
     process.exitCode = 1;
 
   } finally {

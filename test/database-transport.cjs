@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { rootCertificates } = require('node:tls');
 const { X509Certificate } = require('node:crypto');
 const { databaseOptions } = require('../sql/postgres.cjs');
+const { safeErrorDetails } = require('../dist/upstream-error');
 
 const host = 'dpg-example-a';
 const url = 'postgres://reader:fixture@' + host + '/snapshots';
@@ -21,7 +22,13 @@ test('private DB requires its enrolled host, port, and certificate', () => {
   assert.equal(ssl.minVersion, 'TLSv1.2');
   assert.equal(ssl.checkServerIdentity(host, leaf), undefined);
   assert.ok(ssl.checkServerIdentity('dpg-other-a', leaf) instanceof Error);
-  assert.ok(ssl.checkServerIdentity(host, new X509Certificate(rootCertificates[1])) instanceof Error);
+  const mismatch = ssl.checkServerIdentity(host, new X509Certificate(rootCertificates[1]));
+  assert.deepEqual(safeErrorDetails(mismatch), { code: 'DB_TLS_PIN_MISMATCH' });
+});
+
+test('a rotated self-signed leaf produces a useful log code without connection details', () => {
+  const error = Object.assign(new Error('private connection details'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+  assert.deepEqual(safeErrorDetails(error), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
 });
 
 test('outside Render the system certificate and hostname checks stay enabled', () => {
