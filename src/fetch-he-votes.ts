@@ -1,6 +1,6 @@
 // src/fetch-he-votes.ts
 
-import { providerHttp } from "./provider-http";
+import { providerReads } from "./provider-http";
 import { TronWeb } from "tronweb";
 
 // ======================================================
@@ -29,7 +29,7 @@ function sleep(ms: number) {
 
 async function getTopSRs() {
 
-  const res: any = await providerHttp.get(
+  const res: any = await providerReads.get(
     "https://apilist.tronscan.org/api/pagewitness",
     {
       params: {
@@ -65,7 +65,7 @@ async function getVotes(
   srAddress: string
 ) {
 
-  const res: any = await providerHttp.get(
+  const res: any = await providerReads.get(
     "https://apilist.tronscan.org/api/vote",
     {
       params: {

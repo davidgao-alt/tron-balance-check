@@ -1,4 +1,4 @@
-import { readProviderJson } from "./provider-http";
+import { fetchProviderJson } from "./provider-http";
 export const BASE = "https://api.trongrid.io";
 export const CONTRACT = "TU3kjFuhtEo42tsCBtfYUAZxoqQ4yuSLQ5";
 export const PAGE_LIMIT = 200;
@@ -46,12 +46,7 @@ async function httpGet(path: string, params: Record<string, string | number | bo
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
   const headers: Record<string, string> = {};
   if (process.env.TRON_PRO_API_KEY) headers["TRON-PRO-API-KEY"] = process.env.TRON_PRO_API_KEY;
-  const response = await fetch(url, { headers, signal, redirect: "error" });
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
-    throw Object.assign(Error("Event request failed"), { response: { status: response.status } });
-  }
-  return await readProviderJson(response, url.href) as EventPage;
+  return await fetchProviderJson(url, headers, signal) as EventPage;
 }
 
 export function parseAmountsExact(ev: any) {
@@ -92,12 +87,12 @@ export async function collectEvents(targetMs: number, lookbackHours: number, sig
   try {
     for (let page = 0; page < 12; page++) {
       const params = { only_confirmed: true, limit: PAGE_LIMIT, min_timestamp: minTs,
-        max_timestamp: targetMs, order_by: "block_timestamp,desc", ...(fingerprint ? { fingerprint } : {}) };
+        max_timestamp: targetMs - 1, order_by: "block_timestamp,desc", ...(fingerprint ? { fingerprint } : {}) };
       const response = await get(`/v1/contracts/${CONTRACT}/events`, params, signal);
       if (!Array.isArray(response?.data)) throw Error("Invalid event response");
       for (const event of response.data) {
         const ts = Number(event.block_timestamp ?? event.timestamp);
-        if ((event.event_name === "Deposit" || event.event_name === "Withdraw") && ts >= minTs && ts <= targetMs) events.push(event);
+        if ((event.event_name === "Deposit" || event.event_name === "Withdraw") && ts >= minTs && ts < targetMs) events.push(event);
       }
       fingerprint = response.meta?.fingerprint;
       if (events.length >= 5 || !fingerprint) {

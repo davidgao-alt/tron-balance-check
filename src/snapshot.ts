@@ -2,7 +2,7 @@ import { safeErrorDetails } from "./upstream-error";
 // src/snapshot.ts
 
 import { databaseOptions } from "../sql/postgres.cjs";
-import { providerHttp } from "./provider-http";
+import { providerReads } from "./provider-http";
 import { Client } from "pg";
 
 const ADDRESS = "TEySEZLJf6rs2mCujGpDEsgoMVWKLAk9mT";
@@ -86,7 +86,7 @@ function formatNumeric(value: number, decimals = 8): string {
 async function fetchTrxBalance() {
   const url = `${TRONGRID_BASE_URL}/v1/accounts/${ADDRESS}`;
 
-  const response = await providerHttp.get<any>(url, {
+  const response = await providerReads.get<any>(url, {
     headers: tronGridHeaders,
     params: {
       only_confirmed: true,
@@ -125,7 +125,7 @@ async function fetchTrxBalance() {
 async function fetchStrxDecimals(): Promise<number> {
   const url = `${TRONGRID_BASE_URL}/wallet/triggerconstantcontract`;
 
-  const response = await providerHttp.post<any>(
+  const response = await providerReads.post<any>(
     url,
     {
       contract_address: STRX_CONTRACT,
@@ -167,7 +167,7 @@ async function fetchStrxBalance(decimals: number) {
     `${TRONGRID_BASE_URL}/v1/accounts/` +
     `${ADDRESS}/trc20/balance`;
 
-  const response = await providerHttp.get<any>(url, {
+  const response = await providerReads.get<any>(url, {
     headers: tronGridHeaders,
     params: {
       contract_address: STRX_CONTRACT,
@@ -242,7 +242,7 @@ async function fetchStrxBalance(decimals: number) {
  * Fetch both TRX and Staked TRX prices from CMC in one request.
  */
 async function fetchCmcPrices() {
-  const response = await providerHttp.get<any>(CMC_QUOTES_URL, {
+  const response = await providerReads.get<any>(CMC_QUOTES_URL, {
     headers: {
       accept: "application/json",
       "X-CMC_PRO_API_KEY": CMC_API_KEY,

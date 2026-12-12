@@ -181,6 +181,11 @@
     const content = panel.querySelector(".schema-tables");
     editor.before(workspace);
     layout.append(editor);
+    const hint = document.createElement("p");
+    hint.className = "muted edit-hint";
+    hint.hidden = true;
+    hint.textContent = "SQL edited. Run to update results and CSV.";
+    workspace.append(hint);
 
     const join = editor.dataset.schemaJoin;
     function render(columns) {

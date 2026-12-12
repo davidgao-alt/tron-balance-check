@@ -6,18 +6,12 @@
   <title>MSTR &amp; SharpLink · TRON Dashboards</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="assets/common.css" />
+  <script src="assets/csv.js"></script>
   <script src="assets/common.js"></script>
+  <script src="assets/tables.js"></script>
+  <script defer src="assets/snapshot-time.js"></script>
   <script defer src="assets/sql-schema.js"></script>
-  <style>
-    .result-title {
-      margin: 0 0 8px;
-      font-size: 14px;
-      font-weight: 700;
-    }
-    .all-fields {
-      margin-top: 14px;
-    }
-  </style>
+
 </head>
 <body>
 <main class="page">
@@ -26,7 +20,7 @@
       <h1 class="page-title">MSTR &amp; SharpLink</h1>
       <p class="page-sub">Hourly share prices, Strategy's BTC holdings and SharpLink's ETH holdings.</p>
     </div>
-    <span id="latest-fresh" hidden></span>
+
   </header>
 
   <div id="status-text" class="ui-status"></div>
@@ -37,6 +31,7 @@
         <div>
           <h2 class="card-title">MSTR · latest</h2>
           <p class="muted" id="mstr-time"></p>
+          <div data-feed="mstr"></div>
         </div>
       </div>
       <div class="kpi-grid" id="mstr-kpis"></div>
@@ -51,6 +46,7 @@
         <div>
           <h2 class="card-title">SharpLink · latest</h2>
           <p class="muted" id="sharplink-time"></p>
+          <div data-feed="sharplink"></div>
         </div>
       </div>
       <div class="kpi-grid" id="sharplink-kpis"></div>
@@ -70,13 +66,15 @@
           <p class="muted">Default query: the first snapshot in today's 07:30–08:00 HKT window.</p>
         </div>
       </div>
+      <details class="collapsible" data-remember="mstr-editor"><summary>Custom SQL</summary>
       <textarea id="mstr-sql" aria-label="MSTR SQL" spellcheck="false" data-api-base="/api/mstr-sharplink" data-schema-tables="mstr_snapshots"></textarea>
       <div class="toolbar">
         <button id="run-mstr-sql-btn" class="primary">Run</button>
         <button id="csv-mstr-btn" type="button">Download CSV</button>
         <span class="ui-status" id="mstr-sql-status" style="margin: 0;"></span>
       </div>
-      <div id="mstr-sql-result" style="margin-top: 12px;"></div>
+      </details>
+      <div class="table-wrap" id="mstr-sql-result"></div>
     </section>
 
     <section class="card">
@@ -86,13 +84,15 @@
           <p class="muted">Default query: the first snapshot in today's 07:30–08:00 HKT window.</p>
         </div>
       </div>
+      <details class="collapsible" data-remember="sharplink-editor"><summary>Custom SQL</summary>
       <textarea id="sharplink-sql" aria-label="SharpLink SQL" spellcheck="false" data-api-base="/api/mstr-sharplink" data-schema-tables="sharplink_snapshots"></textarea>
       <div class="toolbar">
         <button id="run-sharplink-sql-btn" class="primary">Run</button>
         <button id="csv-sharplink-btn" type="button">Download CSV</button>
         <span class="ui-status" id="sharplink-sql-status" style="margin: 0;"></span>
       </div>
-      <div id="sharplink-sql-result" style="margin-top: 12px;"></div>
+      </details>
+      <div class="table-wrap" id="sharplink-sql-result"></div>
     </section>
   </div>
 

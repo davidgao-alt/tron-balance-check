@@ -32,33 +32,10 @@
       return "$" + b.toFixed(2) + "B";
     };
 
-    // UTC ISO string → "YYYY-MM-DD HH:mm:ss" shifted by the given offset (hours)
-    function formatWithOffset(utcStr, hours) {
-      if (!utcStr) return "";
-      const d = new Date(utcStr);
-      if (isNaN(d.getTime())) return "";
-      const t = new Date(d.getTime() + hours * 60 * 60 * 1000);
-      const pad = (n) => String(n).padStart(2, "0");
-      const y = t.getUTCFullYear();
-      const m = pad(t.getUTCMonth() + 1);
-      const day = pad(t.getUTCDate());
-      const hh = pad(t.getUTCHours());
-      const mm = pad(t.getUTCMinutes());
-      const ss = pad(t.getUTCSeconds());
-      return `${y}-${m}-${day} ${hh}:${mm}:${ss}`;
-    }
-
-    // timestamp_utc shown as "… UTC · … HKT"
-    const fmtUtcHkt = (v) => {
-      const utc = formatWithOffset(v, 0);
-      if (!utc) return v == null ? "" : String(v);
-      return `${utc} UTC · ${formatWithOffset(v, 8)} HKT`;
-    };
-
-    // ============ MSTR fields (shared by latest and history) ============
+    // ============ MSTR fields ============
     const MSTR_FIELDS = [
       { key: "id", label: "ID", fmt: (v) => v },
-      { key: "timestamp_utc", label: "Timestamp", fmt: fmtUtcHkt },
+      { key: "timestamp_utc", label: "Timestamp", fmt: UI.timestamp },
       { key: "mstr_price", label: "MSTR Price", fmt: fmtUSD2 },
       { key: "market_cap_million", label: "Market Cap ($M)", fmt: fmtUSD_M },
       {
@@ -82,7 +59,7 @@
     // ============ SharpLink fields ============
     const SHARPLINK_FIELDS = [
       { key: "id", label: "ID", fmt: (v) => v },
-      { key: "timestamp_utc", label: "Timestamp", fmt: fmtUtcHkt },
+      { key: "timestamp_utc", label: "Timestamp", fmt: UI.timestamp },
       { key: "sharplink_last_price", label: "SBET Price", fmt: fmtUSD2 },
       { key: "eth_last_price", label: "ETH Price", fmt: fmtUSD0 },
       {
@@ -122,16 +99,17 @@
     const mstrEl = document.getElementById("mstr-table");
     const sharplinkEl = document.getElementById("sharplink-table");
     const jsonRawEl = document.getElementById("json-raw");
-    const freshEl = document.getElementById("latest-fresh");
     const escapeHtml = UI.escapeHtml;
 
     // ============ Field/value tables (shared by latest and history) ============
 
-    // One cell: configured fields use this page's formats; other custom SQL columns use the shared format
-    function fieldCell(field, row, numeric) {
-      if (field.generic) return UI.td(field.key, row[field.key]);
-      const cls = numeric && field.key !== "timestamp_utc" ? ' class="num"' : "";
-      return `<td${cls}>${escapeHtml(field.fmt(row[field.key]))}</td>`;
+    // Headline metrics use company-specific units. SQL results retain all returned columns.
+    function fieldCell(field, row) {
+      if (field.key === "timestamp_utc") return UI.td(field.key, row[field.key]);
+      const value = row[field.key];
+      const text = field.fmt(value);
+      const exact = value == null ? null : UI.formatNumber(String(value));
+      return `<td class="num">${UI.cellContent({ text: String(text || "—"), exact })}</td>`;
     }
 
     function renderFieldTable(fields, row) {
@@ -142,7 +120,7 @@
           '<tr><th scope="row">' +
           escapeHtml(field.label) +
           "</th>" +
-          fieldCell(field, row, false) +
+          fieldCell(field, row) +
           "</tr>";
       }
       html += "</tbody></table></div>";
@@ -174,21 +152,21 @@
 
     function renderKpis(name, kpis, row) {
       document.getElementById(`${name}-kpis`).innerHTML = row
-        ? kpis.map(([label, key, fmt]) => UI.kpi(label, fmt(row[key]) || "—")).join("")
+        ? kpis.map(([label, key, fmt]) => {
+          const raw = row[key];
+          const exact = key === "btc_nav_million" && raw != null ? `$${UI.formatNumber(String(raw))}M` : raw;
+          return UI.kpi(label, fmt(raw) || "—", null, null, exact);
+        }).join("")
         : "";
-      document.getElementById(`${name}-time`).textContent = row
-        ? `Snapshot ${UI.formatHktUtc(row.timestamp_utc)} · id ${row.id}`
-        : "";
+      const stamp = document.getElementById(`${name}-time`);
+      stamp.textContent = row ? `Snapshot #${row.id}` : "No snapshot found";
+      UI.sample(stamp, name, row?.timestamp_utc);
     }
 
     function showLatest(data) {
       jsonRawEl.textContent = JSON.stringify(data, null, 2);
       renderKpis("mstr", MSTR_KPIS, data.mstr);
       renderKpis("sharplink", SHARPLINK_KPIS, data.sharplink);
-      // Hourly snapshots; the badge follows the older of the two.
-      const times = [data.mstr, data.sharplink].filter(Boolean).map((r) => new Date(r.timestamp_utc));
-      if (times.length) UI.setFreshness(freshEl, new Date(Math.min(...times)), 2);
-      else freshEl.hidden = true;
       renderLatest(mstrEl, MSTR_FIELDS, data.mstr, "No MSTR snapshot found");
       renderLatest(
         sharplinkEl,
@@ -269,94 +247,18 @@
 
     // ============ History: run SQL ============
 
-    function runSqlQuery(editor, targetEl, sqlStatusEl, buttons, fields, name) {
-      const sql = editor.value;
-      if (!sql.trim()) {
-        UI.setStatus(sqlStatusEl, "error", "Please enter a SQL query.");
-        targetEl.innerHTML = "";
-        return;
-      }
-
-      return UI.run(
-        {
-          buttons,
-          status: sqlStatusEl,
-          loading: "Running...",
-          onError: (err) => {
-            targetEl.innerHTML =
-              '<div class="empty">Query failed: ' + escapeHtml(err.message) + "</div>";
-          },
-        },
-        async () => {
-          const data = await UI.runSql(sql, editor.dataset.apiBase);
-          UI.setStatus(
-            sqlStatusEl,
-            data.rows.length ? "success" : "empty",
-            UI.rowsSummary(data.rows.length)
-          );
-          renderHistory(targetEl, data.rows, data.fields, fields, name);
-        }
-      );
-    }
-
-    // One row: title + field table; several rows: one table row per snapshot
-    function renderHistory(container, rows, resultFields, fields, name) {
-      if (rows.length === 0) {
-        container.innerHTML = '<div class="empty">No result found</div>';
-        return;
-      }
-
-      // Show only the known fields the query returned; if none (custom SQL), show the returned columns as they are
-      fields = fields.filter((f) => resultFields.includes(f.key));
-      if (fields.length === 0) {
-        fields = resultFields.map((key) => ({ key, label: key, generic: true }));
-      }
-
-      if (rows.length === 1) {
-        const row = rows[0];
-        const title = `${name} snapshot – ${fmtUtcHkt(row.timestamp_utc) || "N/A"}`;
-
-        container.innerHTML =
-          `<h3 class="result-title">${escapeHtml(title)}</h3>` +
-          renderFieldTable(fields, row);
-        return;
-      }
-
-      const head = fields
-        .map(
-          (f) =>
-            `<th${!f.generic && f.key !== "timestamp_utc" ? ' class="num"' : ""}>` +
-            escapeHtml(f.label) +
-            "</th>"
-        )
-        .join("");
-      const body = rows
-        .map((row) => "<tr>" + fields.map((f) => fieldCell(f, row, true)).join("") + "</tr>")
-        .join("");
-
-      container.innerHTML =
-        '<div class="table-wrap"><table><thead><tr>' +
-        head +
-        "</tr></thead><tbody>" +
-        body +
-        "</tbody></table></div>";
-    }
-
-    // ============ Events and start-up ============
-    function bindHistory(key, fields, name) {
+    function bindHistory(key) {
       const editor = document.getElementById(`${key}-sql`);
       const status = document.getElementById(`${key}-sql-status`);
-      const result = document.getElementById(`${key}-sql-result`);
+      const container = document.getElementById(`${key}-sql-result`);
       const run = document.getElementById(`run-${key}-sql-btn`);
       const csv = document.getElementById(`csv-${key}-btn`);
-      const buttons = [run, csv];
-      run.addEventListener("click", () => runSqlQuery(editor, result, status, buttons, fields, name));
-      csv.addEventListener("click", () => UI.downloadCsv({
-        sql: editor.value, apiBase: editor.dataset.apiBase, status, buttons,
-      }));
+      const panel = () => ({ editor, sql: editor.value, apiBase: editor.dataset.apiBase, container, status, buttons: [run, csv] });
+      run.onclick = () => UI.runSqlInto(panel());
+      csv.onclick = () => UI.downloadCsv(panel());
     }
 
-    bindHistory("mstr", MSTR_FIELDS, "MSTR");
-    bindHistory("sharplink", SHARPLINK_FIELDS, "SharpLink");
+    bindHistory("mstr");
+    bindHistory("sharplink");
     initDefaultSqlForQueries();
     loadLatestOnly();

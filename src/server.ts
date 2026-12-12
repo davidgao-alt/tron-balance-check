@@ -14,6 +14,7 @@ import {
   trimZeros,
 } from "./lib";
 
+import { statusMonitor } from "./snapshot-status";
 import { safeErrorDetails } from "./upstream-error";
 import { createPublicPool } from "./public-query";
 import { datasets, mstrColumns, sharplinkColumns } from "./public-tables";
@@ -221,6 +222,15 @@ app.get("/api/sr/latest", async (_req: Request, res: Response) => {
   }
 });
 
+// Serving the cached summary never triggers a query or returns connection details.
+const monitor = statusMonitor({ sr: publicPool, wallet: walletPool, mstr: treasuryReader });
+app.get("/api/snapshot-status", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  const summary = monitor.current();
+  if (!summary) return res.status(503).json({ error: "Snapshot check pending." });
+  return res.json(summary);
+});
+
 // ----------------- health -----------------
 app.get("/health", (_req: Request, res: Response) => {
   return res.send("ok");
@@ -229,5 +239,6 @@ app.get("/health", (_req: Request, res: Response) => {
 const PORT = Number(process.env.PORT) || 3000;
 
 app.listen(PORT, () => {
+  if (publishedTables === datasets.sr || process.env.RENDER !== "true") monitor.start();
   console.log(`Server listening on :${PORT}`);
 });

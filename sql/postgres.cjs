@@ -1,8 +1,19 @@
 const { X509Certificate } = require("node:crypto");
 
+// Warn about the leaf actually in use, not a retired cert in the overlap set.
+const warned = new Set();
+function warnExpiration(cert, now = Date.now()) {
+  const until = Date.parse(cert.validTo);
+  if (until - now > 30 * 86400000 || warned.has(cert.fingerprint256)) return;
+  warned.add(cert.fingerprint256);
+  console.warn("DB_TLS_ROTATION_DUE", {
+    expires: new Date(until).toISOString(), fingerprint: cert.fingerprint256.slice(0, 11),
+  });
+}
+
 function databaseOptions(databaseUrl, env = process.env) {
   const ssl = { minVersion: "TLSv1.2", rejectUnauthorized: true };
-  const options = { ssl, enableChannelBinding: true };
+  const options = { ssl, enableChannelBinding: true, connectionTimeoutMillis: 10000 };
   if (!databaseUrl && env.RENDER !== "true") return options;
 
   let url;
@@ -23,9 +34,11 @@ function databaseOptions(databaseUrl, env = process.env) {
     const certs = encoded.map(der => new X509Certificate(Buffer.from(der, "base64")));
     ssl.ca = certs.map(cert => cert.toString());
     ssl.checkServerIdentity = (hostname, peer) => {
-      if (hostname !== url.hostname || !certs.some(cert => cert.raw.equals(peer.raw))) {
+      const trusted = certs.find(cert => cert.raw.equals(peer.raw));
+      if (hostname !== url.hostname || !trusted) {
         return Object.assign(Error("Unexpected private database TLS identity"), { code: "DB_TLS_PIN_MISMATCH" });
       }
+      warnExpiration(trusted);
     };
   }
 

@@ -4,8 +4,8 @@ WHERE address = '${$("address").textContent}' AND account_status IS NOT NULL`;
 const latestOrder = "ORDER BY timestamputc DESC, id DESC";
 const srFields = [
   ["Account status", "account_status"], ["Realtime rank", "realtimeranking"], ["Votes received", "realtimevotes"],
-  ["Vote share (%)", "votespercentage"], ["Commission (%)", "brokerage"], ["Voter share (%)", "voterbrokerage"],
-  ["Blocks produced", "producedtotal"], ["Production efficiency (%)", "producedefficiency"], ["Claimable rewards (TRX)", "claimable_trx"]
+  ["Vote share", "votespercentage"], ["Commission", "brokerage"], ["Voter share", "voterbrokerage"],
+  ["Blocks produced", "producedtotal"], ["Production efficiency", "producedefficiency"], ["Claimable rewards (TRX)", "claimable_trx"]
 ];
 const walletFields = [
   ["Available TRX", "trxAvailable"], ["Staked TRX", "trxStaked"], ["Unstaking TRX", "trxUnstaking"],
@@ -24,7 +24,7 @@ function metrics(id, fields, row) {
     term.textContent = label;
     const raw = row[key];
     value.classList.toggle("missing", raw == null);
-    value.textContent = raw == null ? "—" : key === "account_status" ? raw : UI.formatNumber(String(raw));
+    value.innerHTML = UI.cellContent(UI.cellView(key, raw));
     const group = document.createElement("div");
     group.append(term, value);
     list.append(group);
@@ -35,7 +35,7 @@ function latest() {
   const status = $("latest-status");
   const showMetrics = visible => {
     $("highlights").hidden = !visible;
-    if (!visible) $("latest-fresh").hidden = true;
+    if (!visible) UI.sample($("latest-status"), "matrix", null);
     $("metrics").hidden = !visible;
   };
   return UI.run({status, buttons: $("refresh"), onError: () => showMetrics(false)}, async () => {
@@ -51,9 +51,8 @@ function latest() {
       .join("");
     metrics("sr-metrics", srFields.filter(([, key]) => !highlightKeys.has(key)), row);
     metrics("wallet-metrics", walletFields.filter(([, key]) => !highlightKeys.has(key)), row);
-    UI.setStatus(status, "", `Snapshot ${UI.formatHktUtc(row.timestamputc)}`);
-    // Snapshots run every two hours.
-    UI.setFreshness($("latest-fresh"), row.timestamputc, 3);
+    UI.setStatus(status, "", "");
+    UI.sample(status, "matrix", row.timestamputc);
   });
 }
 
@@ -85,7 +84,7 @@ function historySql(from, to) {
 
 let lastSql = historySql("", "");
 $("query").value = lastSql;
-const panel = () => ({sql: $("query").value, status: $("query-status"), container: $("results"), buttons: $("history-controls").querySelectorAll("button")});
+const panel = () => ({editor: $("query"), sql: $("query").value, preset: $("query").value === lastSql ? "matrix" : undefined, status: $("query-status"), container: $("results"), buttons: $("history-controls").querySelectorAll("button")});
 $("run").onclick = () => UI.runSqlInto(panel());
 $("csv").onclick = () => UI.downloadCsv(panel());
 $("load").onclick = () => {

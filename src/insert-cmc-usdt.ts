@@ -1,6 +1,6 @@
 import { databaseOptions } from "../sql/postgres.cjs";
 import { safeErrorDetails } from "./upstream-error";
-import { providerHttp } from "./provider-http";
+import { providerReads } from "./provider-http";
 import pg from "pg";
 import "dotenv/config";
 
@@ -26,7 +26,7 @@ async function insertCmcUsdtToDB() {
   try {
     console.log("Fetching CMC USDT snapshot...");
 
-    const response = await providerHttp.get<any>(CMC_URL, {
+    const response = await providerReads.get<any>(CMC_URL, {
       params: {
         id: 825,
         convert: "USD",
@@ -40,7 +40,7 @@ async function insertCmcUsdtToDB() {
 
     const usdt = response.data?.data?.["825"];
 
-    if (!usdt) {
+    if (usdt?.id !== 825 || !(usdt.circulating_supply > 0) || !(usdt.total_supply > 0)) {
       throw new Error("USDT missing from CMC response");
     }
 

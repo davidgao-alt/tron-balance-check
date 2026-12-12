@@ -6,37 +6,12 @@
 <title>Tron Matrix · TRON Dashboards</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/common.css">
+<script src="assets/csv.js"></script>
 <script src="assets/common.js"></script>
+<script src="assets/tables.js"></script>
+<script defer src="assets/snapshot-time.js"></script>
 <script defer src="assets/sql-schema.js"></script>
-<style>
-  #latest-status:not(:empty) { margin-top: 2px; }
-  .collapsible { margin-top: 14px; }
 
-  .metric-list { margin: 8px 0 0; }
-  .metric-list > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-    align-items: baseline;
-    gap: 16px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .metric-list > div:last-child { border: 0; padding-bottom: 0; }
-  .metric-list dt { color: var(--text-muted); font-size: 13px; }
-  .metric-list dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .missing { color: var(--text-muted); }
-
-  @media (max-width: 560px) {
-    .history-filters {
-      display: grid;
-      width: 100%;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .history-filters .field { flex-direction: column; align-items: stretch; gap: 4px; }
-    .history-filters input { width: 100%; min-width: 0; }
-    .history-filters .spacer { display: none; }
-  }
-</style>
 </head>
 <body>
 <main class="page">
@@ -58,7 +33,6 @@
       <div id="latest-status" role="status"></div>
     </div>
     <div class="card-actions">
-      <span id="latest-fresh" hidden></span>
       <button id="refresh">Refresh</button>
     </div>
   </div>

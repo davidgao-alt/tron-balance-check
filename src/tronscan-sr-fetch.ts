@@ -1,7 +1,8 @@
+import { retryRead } from "./retry-read";
 import { safeErrorDetails } from "./upstream-error";
 // src/tronscan-sr-fetch.ts
 
-import { createProviderHttp, providerHttp } from "./provider-http";
+import { createProviderHttp, providerReads } from "./provider-http";
 import TronWeb from "tronweb";
 
 // ======================================================
@@ -68,163 +69,25 @@ function sleep(ms: number) {
 // get full Tronscan witness detail safely
 // ======================================================
 
-async function getWitnessDetailSafe(
-  address: string
-): Promise<any> {
-  const maxRetries = 5;
-
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      // Tronscan 请求之间稍微停一下
-      await sleep(1000);
-
-      const url =
-        `https://apilist.tronscan.org/api/vote/witness?address=${address}`;
-
-      const res: any =
-        await providerHttp.get(
-          url,
-          {
-            headers: scanHeaders,
-            timeout: 30000,
-          }
-        );
-
-      const detail =
-        res.data?.data;
-
-      if (!detail) {
-        throw new Error(
-          `No witness detail found for ${address}`
-        );
-      }
-
-      return detail;
-    } catch (err: any) {
-      const status =
-        err?.response?.status;
-
-      if (status === 429) {
-        const waitMs =
-          10000 + i * 5000;
-
-        console.log(
-          `429 Tronscan rate limit, wait ${waitMs / 1000}s then retry...`
-        );
-
-        await sleep(waitMs);
-        continue;
-      }
-
-      console.error(
-        "getWitnessDetail failed",
-        safeErrorDetails(err)
-      );
-
-      throw err;
-    }
-  }
-
-  throw new Error(
-    `getWitnessDetail failed after retries: ${address}`
-  );
+async function getWitnessDetailSafe(address: string): Promise<any> {
+  await sleep(1000);
+  const res = await providerReads.get("https://apilist.tronscan.org/api/vote/witness", {
+    headers: scanHeaders, params: { address }, timeout: 30000,
+  });
+  if (!res.data?.data) throw Error("Missing witness detail");
+  return res.data.data;
 }
 
-// ======================================================
-// get reward safely
-// ======================================================
-
-async function getRewardSafe(
-  address: string
-): Promise<number> {
-  const maxRetries = 5;
-
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      await sleep(3000);
-
-      const reward =
-        await tronWeb.trx.getReward(address);
-
-      return Number(reward);
-    } catch (err: any) {
-      const status =
-        err?.response?.status;
-
-      if (status === 429) {
-        const waitMs =
-          10000 + i * 5000;
-
-        console.log(
-          `429 rate limit for reward, wait ${waitMs / 1000}s then retry...`
-        );
-
-        await sleep(waitMs);
-        continue;
-      }
-
-      console.error(
-        "getReward failed",
-        safeErrorDetails(err)
-      );
-
-      throw err;
-    }
-  }
-
-  throw new Error(
-    `getReward failed after retries: ${address}`
-  );
+async function getRewardSafe(address: string) {
+  await sleep(3000);
+  return Number(await retryRead(() => tronWeb.trx.getReward(address)));
 }
 
-// ======================================================
-// get TRX balance safely
-// ======================================================
-
-async function getTrxBalanceSafe(
-  address: string
-): Promise<number> {
-  const maxRetries = 5;
-
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      await sleep(1000);
-
-      const balanceSun =
-        await tronWeb.trx.getBalance(address);
-
-      return Number(balanceSun) / 1e6;
-    } catch (err: any) {
-      const status =
-        err?.response?.status;
-
-      if (status === 429) {
-        const waitMs =
-          10000 + i * 5000;
-
-        console.log(
-          `429 rate limit for TRX balance, wait ${waitMs / 1000}s then retry...`
-        );
-
-        await sleep(waitMs);
-        continue;
-      }
-
-      console.error(
-        "getBalance failed",
-        safeErrorDetails(err)
-      );
-
-      throw err;
-    }
-  }
-
-  throw new Error(
-    `getBalance failed after retries: ${address}`
-  );
+async function getTrxBalanceSafe(address: string) {
+  await sleep(1000);
+  return Number(await retryRead(() => tronWeb.trx.getBalance(address))) / 1e6;
 }
 
-// ======================================================
 // build row
 // ======================================================
 
@@ -364,7 +227,7 @@ export async function fetchSrSnapshot(excludeAddress?: string) {
     // ==================================================
 
     const srRes: any =
-      await providerHttp.get(
+      await providerReads.get(
         "https://apilist.tronscan.org/api/pagewitness",
         {
           params: {

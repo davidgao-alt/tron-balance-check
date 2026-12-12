@@ -1,68 +1,7 @@
 import { safeErrorDetails } from "./upstream-error";
-import { readProviderJson } from "./provider-http";
-// // mstr-fetch.ts
-
-// function toNumber(x: any): number {
-//   if (x == null) return NaN;
-//   return Number(String(x).replace(/,/g, ""));
-// }
-
-// async function main() {
-//   const mstrUrl = "https://api.strategy.com/btc/mstrKpiData";
-//   const btcUrl = "https://api.strategy.com/btc/bitcoinKpis";
-
-//   const [mstrRes, btcRes] = await Promise.all([
-//     fetch(mstrUrl),
-//     fetch(btcUrl),
-//   ]);
-
-//   const mstrData = await mstrRes.json();
-//   const btcData = await btcRes.json();
-
-//   const m = mstrData[0];
-//   const b = btcData.results;
-
-//   const mstrPrice = toNumber(m.price);              
-//   const marketCap_Million = toNumber(m.marketCap);
-//   const enterpriseValue_Million = toNumber(m.entVal);
-//   const debt_Million = toNumber(m.debt);
-//   const pref_Million = toNumber(m.pref);
-
-//   // BTC metrics
-//   const btcPrice = toNumber(b.latestPrice);         
-//   const btcHoldings = toNumber(b.btcHoldings);      
-//   const btcNav_Million = toNumber(b.btcNav);         
-//   const btcNavNumber_Million = toNumber(b.btcNavNumber);
-
-//   // mNAV = Enterprise Value / BTC NAV
-//   const mnav = enterpriseValue_Million / btcNavNumber_Million;
-
-//   const output = {
-//     mstrPrice,                     // USD
-//     marketCap_Million,             // million USD
-//     enterpriseValue_Million,       // million USD
-//     debt_Million,                  // million USD
-//     pref_Million,                  // million USD
-
-//     btcPrice,                      // USD
-//     btcHoldings,                   // BTC
-//     btcNav_Million,                // million USD
-//     btcNavNumber_Million,          // million USD
-
-//     mnav                           // ratio
-//   };
-
-//   console.log(JSON.stringify(output, null, 2));
-// }
-
-// main().catch(console.error);
-
-
-
-// mstr-fetch.ts
-
+import { fetchProviderJson } from "./provider-http";
 function toNumber(x: any): number {
-  if (x == null) return NaN;
+  if (x == null || !String(x).trim()) return NaN;
   return Number(String(x).replace(/,/g, ""));
 }
 
@@ -71,8 +10,8 @@ export async function fetchMstrSnapshot() {
   const btcUrl = "https://api.strategy.com/btc/bitcoinKpis";
 
   const [mstrData, btcData] = await Promise.all([
-    fetch(mstrUrl).then(res => readProviderJson(res, mstrUrl)),
-    fetch(btcUrl).then(res => readProviderJson(res, btcUrl)),
+    fetchProviderJson(mstrUrl),
+    fetchProviderJson(btcUrl),
   ]);
 
   const m = mstrData[0];
@@ -106,6 +45,7 @@ export async function fetchMstrSnapshot() {
     mnav,
   };
 
+  if (!Object.values(output).every(Number.isFinite)) throw Error("Invalid Strategy snapshot");
   return output;
 }
 

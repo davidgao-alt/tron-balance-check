@@ -1,3 +1,4 @@
+import { retryRead } from "./retry-read";
 import axios from "axios";
 
 const MiB = 1024 * 1024;
@@ -59,3 +60,27 @@ export function createProviderHttp(baseURL?: string, headers?: Record<string, st
 }
 
 export const providerHttp = createProviderHttp();
+
+// Scope retries to callers that only read, including the wallet's constant contract call.
+export const providerReads = {
+  get<T = any>(...args: Parameters<typeof providerHttp.get>) {
+    return retryRead(() => providerHttp.get<T>(...args));
+  },
+  post<T = any>(...args: Parameters<typeof providerHttp.post>) {
+    return retryRead(() => providerHttp.post<T>(...args));
+  },
+};
+
+export function fetchProviderJson(url: string | URL, headers: Record<string, string> = {}, signal?: AbortSignal) {
+  return retryRead(async () => {
+    const timeout = AbortSignal.timeout(15000);
+    const res = await fetch(url, { headers, signal: signal ? AbortSignal.any([timeout, signal]) : timeout, redirect: "error" });
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      throw Object.assign(Error("Provider read failed"), {
+        response: { status: res.status, headers: { "retry-after": res.headers.get("retry-after") } },
+      });
+    }
+    return readProviderJson(res, String(url));
+  }, signal);
+}

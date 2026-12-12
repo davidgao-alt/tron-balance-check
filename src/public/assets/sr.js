@@ -5,27 +5,29 @@
 const TABS = {
   sr: {
     title: "SR Metrics",
-    sub: "Votes, vote share, brokerage and claimable rewards by Super Representative. Snapshots every two hours.",
+    sub: "Votes and rewards by Super Representative · Every 2 hours",
     table: "sr_snapshots",
     predicate: "(account_status IS NULL OR account_status = 'SR')",
     columns: [
       "id",
       "timestamputc",
       "timestamphkt",
+      "realtimeranking",
       "name",
       "realtimevotes",
+      "changevotes",
       "brokerage",
       "voterbrokerage",
       "annualizedrate",
       "votespercentage",
       "claimable_trx"
     ],
-    timeColumn: "timestamphkt",
+    timeColumn: "timestamputc", offset: "+08",
     limit: 27
   },
   he: {
-    title: "HE Vote Snapshot",
-    sub: "HE votes per candidate and their share of each candidate's total votes.",
+    title: "HE Votes",
+    sub: "Votes and share of each candidate’s total · Every 6 hours",
     table: "he_vote_snapshots",
     columns: [
       "id",
@@ -36,7 +38,7 @@ const TABS = {
       "candidate_total_votes",
       "pct"
     ],
-    timeColumn: "snapshot_time_utc",
+    timeColumn: "snapshot_time_utc", offset: "+00",
     limit: 27
   }
 };
@@ -53,8 +55,8 @@ function defaultSql(cfg) {
 // SQL written by Load for the chosen dates.
 function filteredSql(cfg, from, to) {
   let sql = `SELECT\n${selectList(cfg)}\nFROM ${cfg.table}\nWHERE ${cfg.predicate || "1=1"}\n`;
-  if (from) sql += `  AND ${cfg.timeColumn} >= '${from} 00:00:00'\n`;
-  if (to) sql += `  AND ${cfg.timeColumn} <= '${to} 23:59:59'\n`;
+  if (from) sql += `  AND ${cfg.timeColumn} >= TIMESTAMPTZ '${from} 00:00:00${cfg.offset}'\n`;
+  if (to) sql += `  AND ${cfg.timeColumn} < TIMESTAMPTZ '${to} 00:00:00${cfg.offset}' + INTERVAL '24 hours'\n`;
   return sql + `ORDER BY id DESC\nLIMIT ${cfg.limit}\n`;
 }
 
@@ -70,11 +72,19 @@ const lastSql = {};
 const loaded = {};
 
 function panel(tab) {
+  const sql = el(tab, "sql").value;
+  const generated = sql === lastSql[tab];
   return {
-    sql: el(tab, "sql").value,
+    editor: el(tab, "sql"), sql, preset: generated ? tab : undefined,
+    onResult(data) {
+      el(tab, "label").textContent = generated ? (tab === "sr" ? "Representatives" : "Candidates") : "Query results";
+      const times = data.rows.map(row => Date.parse(row[tab === "sr" ? "timestamputc" : "snapshot_time_utc"])).filter(Number.isFinite);
+      const latest = sql === defaultSql(TABS[tab]) && times.length ? new Date(Math.max(...times)).toISOString() : null;
+      UI.sample(el(tab, "label"), tab, latest);
+    },
     container: el(tab, "result"),
     status: el(tab, "status"),
-    buttons: el(tab, "tab").querySelectorAll("button")
+    buttons: el(tab, "tab").querySelectorAll("button[data-action]:not([data-action=sql])")
   };
 }
 
@@ -105,7 +115,13 @@ function loadTab(tab) {
   runTab(tab);
 }
 
-const ACTIONS = { load: loadTab, run: runTab, csv: downloadTab };
+function toggleSql(tab) {
+  const editor = el(tab, "editor");
+  editor.hidden = !editor.hidden;
+  el(tab, "tab").querySelector("[data-action=sql]").setAttribute("aria-expanded", String(!editor.hidden));
+}
+
+const ACTIONS = { sql: toggleSql, load: loadTab, run: runTab, csv: downloadTab };
 
 for (const tab of Object.keys(TABS)) {
   el(tab, "sql").value = lastSql[tab] = defaultSql(TABS[tab]);

@@ -6,7 +6,7 @@
       },
       sql: {
         title: "Wallet Snapshots",
-        sub: "Hourly wallet valuations from wallet-snapshot-cron: query and export as CSV.",
+        sub: "Hourly wallet valuations · Read-only SQL",
       },
     };
 
@@ -16,11 +16,11 @@
       document.getElementById("panel-sql").hidden = view !== "sql";
       document.getElementById("page-title").textContent = VIEWS[view].title;
       document.getElementById("page-sub").textContent = VIEWS[view].sub;
+      if (view === "sql" && !loaded) { loaded = true; UI.runSqlInto(panel()); }
       document.title = `${VIEWS[view].title} · TRON Dashboards`;
     }
 
     window.addEventListener("hashchange", showView);
-    showView();
 
     // Default cut-off: today (UTC).
     document.getElementById("date").value = new Date().toISOString().slice(0, 10);
@@ -32,7 +32,6 @@
       lookback: document.getElementById('lookback'),
       status: document.getElementById('msg-top5'),
       tableWrap: document.getElementById('tbl-top5-wrap'),
-      tbody: document.querySelector('#tbl-top5 tbody'),
       rawBox: document.getElementById('raw-top5-box'),
       raw: document.getElementById('raw-top5'),
     });
@@ -43,21 +42,21 @@
     const jsonOutput = document.getElementById("jsonOutput");
     const sqlButtons = [document.getElementById("btn-run-sql"), document.getElementById("btn-csv")];
 
-    document.getElementById("btn-run-sql").addEventListener("click", () => {
-      UI.runSqlInto({
-        apiBase: sqlBox.dataset.apiBase, sql: sqlBox.value,
-        container: document.getElementById("tableContainer"),
-        status: sqlStatus,
-        buttons: sqlButtons,
+    let loaded = false;
+    const original = sqlBox.value;
+    function panel() {
+      const standard = sqlBox.value === original;
+      return {
+        editor: sqlBox, apiBase: sqlBox.dataset.apiBase, sql: sqlBox.value, preset: standard ? "wallet" : undefined,
+        container: document.getElementById("tableContainer"), status: sqlStatus, buttons: sqlButtons,
         onResult: data => {
+          const title = document.getElementById("wallet-title");
+          title.textContent = standard ? "Latest valuations" : "Query results";
+          UI.sample(title, "wallet", standard ? data.rows[0]?.captured_at : null);
           jsonOutput.textContent = JSON.stringify(data, null, 2);
         },
-        onError: err => {
-          jsonOutput.textContent = JSON.stringify({ error: err.message }, null, 2);
-        },
-      });
-    });
-
-    document.getElementById("btn-csv").addEventListener("click", () => {
-      UI.downloadCsv({ apiBase: sqlBox.dataset.apiBase, sql: sqlBox.value, status: sqlStatus, buttons: sqlButtons });
-    });
+      };
+    }
+    sqlButtons[0].onclick = () => UI.runSqlInto(panel());
+    sqlButtons[1].onclick = () => UI.downloadCsv(panel());
+    showView();

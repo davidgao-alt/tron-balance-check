@@ -6,17 +6,12 @@
   <title>USDT Supply · TRON Dashboards</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/common.css">
+  <script src="assets/csv.js"></script>
   <script src="assets/common.js"></script>
+  <script src="assets/tables.js"></script>
+  <script defer src="assets/snapshot-time.js"></script>
   <script defer src="assets/sql-schema.js"></script>
-  <style>
-    details.collapsible { margin-top: 14px; }
-    @media (max-width: 600px) {
-      .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .filters .field { flex-direction: column; align-items: stretch; gap: 4px; }
-      .filters input { min-width: 0; width: 100%; }
-      .filters .spacer { display: none; }
-    }
-  </style>
+
 </head>
 <body>
 <main class="page">
@@ -34,8 +29,7 @@
         <p id="latest-status" class="muted" role="status"></p>
       </div>
       <div class="card-actions">
-        <span id="latest-fresh" hidden></span>
-        <button id="refresh">Refresh</button>
+          <button id="refresh">Refresh</button>
       </div>
     </div>
     <div class="kpi-grid" id="supply" hidden></div>

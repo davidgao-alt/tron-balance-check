@@ -14,7 +14,7 @@ function supplySql(from, to, limit) {
 
 function latest() {
   const status = $("latest-status");
-  const hide = () => { $("supply").hidden = true; $("latest-fresh").hidden = true; };
+  const hide = () => { $("supply").hidden = true; UI.sample(status, "usdt", null); };
   return UI.run({ status, buttons: $("refresh"), onError: hide }, async () => {
     const { rows } = await UI.runSql(supplySql("", "", 1), apiBase);
     const row = rows[0];
@@ -27,10 +27,8 @@ function latest() {
       UI.kpi("Circulating supply", amount(row.circulating_supply), "", "USDT") +
       UI.kpi("Total supply", amount(row.total_supply), "", "USDT");
     $("supply").hidden = false;
-    const captured = UI.formatHktUtc(row.snapshot_utc);
-    UI.setStatus(status, "", captured ? `Captured ${captured}` : `Snapshot #${row.id}`);
-    // One snapshot a day.
-    UI.setFreshness($("latest-fresh"), row.snapshot_utc, 26);
+    UI.setStatus(status, "", `Snapshot #${row.id}`);
+    UI.sample(status, "usdt", row.snapshot_utc);
   });
 }
 
@@ -41,7 +39,7 @@ let generatedSql = supplySql("", "", 50);
 query.value = generatedSql;
 
 function panel() {
-  return { apiBase, sql: query.value, status, container: $("results"), buttons: $("history").querySelectorAll("button") };
+  return { editor: query, apiBase, preset: query.value === generatedSql ? "supply" : undefined, sql: query.value, status, container: $("results"), buttons: $("history").querySelectorAll("button") };
 }
 
 $("filters").onsubmit = event => {

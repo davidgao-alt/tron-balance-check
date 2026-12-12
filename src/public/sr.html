@@ -6,7 +6,10 @@
 <title>SR Metrics · TRON Dashboards</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/common.css">
+<script src="assets/csv.js"></script>
 <script src="assets/common.js"></script>
+<script src="assets/tables.js"></script>
+<script defer src="assets/snapshot-time.js"></script>
 <script defer src="assets/sql-schema.js"></script>
 </head>
 <body>
@@ -21,25 +24,24 @@
 
   <!-- One panel per dataset; the URL hash picks it (sr.html, sr.html#he). -->
   <div id="sr-tab">
-    <section class="card">
-      <div class="card-head"><h2 class="card-title">Snapshot history</h2></div>
+    <section class="card controls" aria-label="Snapshot history">
       <div class="toolbar">
         <label class="field">From (HKT) <input type="date" id="sr-from"></label>
         <label class="field">To (HKT) <input type="date" id="sr-to"></label>
         <button type="button" class="primary" data-action="load">Load</button>
         <span class="spacer"></span>
+        <button type="button" data-action="sql" aria-expanded="false" aria-controls="sr-editor">Custom SQL</button>
         <button type="button" data-action="csv">Download CSV</button>
       </div>
-      <details class="collapsible" data-remember="sr-sql" style="margin-top: 14px;">
-        <summary>Custom SQL</summary>
+      <div class="editor-panel" id="sr-editor" hidden>
         <textarea id="sr-sql" aria-label="Custom SQL" spellcheck="false" data-schema-tables="sr_snapshots"></textarea>
         <button type="button" class="primary" data-action="run">Run</button>
-      </details>
+      </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2 class="card-title">Query results</h2>
+        <h2 class="card-title" id="sr-label">Representatives</h2>
         <div id="sr-status"></div>
       </div>
       <div class="table-wrap" id="sr-result"></div>
@@ -47,25 +49,24 @@
   </div>
 
   <div id="he-tab" hidden>
-    <section class="card">
-      <div class="card-head"><h2 class="card-title">Snapshot history</h2></div>
+    <section class="card controls" aria-label="Snapshot history">
       <div class="toolbar">
         <label class="field">From (UTC) <input type="date" id="he-from"></label>
         <label class="field">To (UTC) <input type="date" id="he-to"></label>
         <button type="button" class="primary" data-action="load">Load</button>
         <span class="spacer"></span>
+        <button type="button" data-action="sql" aria-expanded="false" aria-controls="he-editor">Custom SQL</button>
         <button type="button" data-action="csv">Download CSV</button>
       </div>
-      <details class="collapsible" data-remember="he-sql" style="margin-top: 14px;">
-        <summary>Custom SQL</summary>
+      <div class="editor-panel" id="he-editor" hidden>
         <textarea id="he-sql" aria-label="Custom SQL" spellcheck="false" data-schema-tables="he_vote_snapshots"></textarea>
         <button type="button" class="primary" data-action="run">Run</button>
-      </details>
+      </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2 class="card-title">Query results</h2>
+        <h2 class="card-title" id="he-label">Candidates</h2>
         <div id="he-status"></div>
       </div>
       <div class="table-wrap" id="he-result"></div>

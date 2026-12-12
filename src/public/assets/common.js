@@ -25,7 +25,8 @@
     /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/;
   // TRON address, EVM address, or 64-hex transaction hash.
   // Columns stored as percentages (e.g. brokerage 10 = 10%).
-  const PERCENT_FIELD_RE = /^(brokerage|voterbrokerage|votespercentage|annualizedrate|pct)$/i;
+  const PERCENT_FIELD_RE = /^(brokerage|voterbrokerage|votespercentage|annualizedrate|producedefficiency|pct)$/i;
+  const decimalDisplay = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ADDRESS_RE = /^(?:T[1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-fA-F]{40}|(?:0x)?[0-9a-fA-F]{64})$/;
 
   // "574869710" → "574,869,710"; "0.900000" → "0.9". Never rounds.
@@ -40,48 +41,85 @@
     );
   }
 
-  // Drops the "T", milliseconds and "Z"; labels the zone without converting it.
-  // Columns named *hkt* hold Hong Kong wall-clock time even when serialised with "Z".
-  function formatTimestamp(field, match) {
-    const [, date, time, zone] = match;
-    let label = "";
-    if (/hkt/i.test(field)) label = "HKT";
-    else if (zone === "Z") label = "UTC";
-    else if (zone) label = zone;
-    else if (/utc/i.test(field)) label = "UTC";
-    return `${date} ${time}${label ? " " + label : ""}`;
+  const readPref = (key, fallback) => {
+    try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+  };
+  const savePref = (key, value) => {
+    try { localStorage.setItem(key, value); } catch { /* session only */ }
+  };
+  let zone = readPref("ui:zone", "HKT") === "UTC" ? "UTC" : "HKT";
+  let theme = readPref("ui:theme", "system");
+  if (document.documentElement) document.documentElement.dataset.theme = theme;
+
+  function timestamp(value) {
+    const ms = new Date(value).getTime();
+    if (value == null || !Number.isFinite(ms)) return "—";
+    return wallClock(new Date(ms), zone === "HKT" ? 8 : 0) + ":" + pad2(new Date(ms).getUTCSeconds()) + " " + zone;
+  }
+  function timeTag(value) {
+    const ms = new Date(value).getTime();
+    if (value == null || !Number.isFinite(ms)) return "—";
+    return `<time data-ms="${ms}" datetime="${new Date(ms).toISOString()}">${timestamp(ms)}</time>`;
   }
 
-  // How one value is shown in a table cell: { text, cls, title }.
-  function cellView(field, value) {
-    if (value === null || value === undefined) return { text: "", cls: "" };
+  // Historical HKT columns store wall time, including when pg serializes them with a Z.
+  function cellView(field, value, preserveZone = false) {
+    if (value == null) return { text: "—", cls: "missing" };
     if (typeof value === "object") {
       const json = JSON.stringify(value);
       return { text: json, cls: "mono clip", title: json };
     }
-
     const raw = String(value);
     if (NUMBER_RE.test(raw)) {
-      let text = AS_IS_FIELD_RE.test(field) ? raw : formatNumber(raw);
-      if (PERCENT_FIELD_RE.test(field)) text += "%";
-      return { text, cls: "num", title: text === raw ? "" : raw };
+      if (AS_IS_FIELD_RE.test(field)) return { text: raw, cls: "num" };
+      const percent = PERCENT_FIELD_RE.test(field);
+      const full = formatNumber(raw);
+      let text = full;
+      if (percent || /^(?:total_assets_usd|value_usd|circulating_supply|total_supply)$/i.test(field)) {
+        text = decimalDisplay.format(raw) + (percent ? "%" : "");
+      }
+      else if ((full.split(".")[1] || "").length > 6) text = full.split(".")[0] + "." + full.split(".")[1].slice(0, 6) + "…";
+      return { text, cls: "num", title: raw, exact: full + (percent ? "%" : "") };
     }
     const ts = TIMESTAMP_RE.exec(raw);
-    if (ts) return { text: formatTimestamp(field, ts), cls: "", title: raw };
+    if (ts) {
+      const [, day, clock, suffix] = ts;
+      if (preserveZone && /(?:hkt|utc)$/i.test(field)) {
+        const zoneName = /hkt$/i.test(field) ? "HKT" : suffix && suffix !== "Z" ? suffix : "UTC";
+        return { text: `${day} ${clock} ${zoneName}`, cls: "stamp", title: raw };
+      }
+      const offset = /hkt/i.test(field) ? "+08:00" : suffix || (/utc/i.test(field) ? "Z" : "");
+      const ms = offset ? Date.parse(day + "T" + clock + offset) : NaN;
+      if (Number.isFinite(ms)) return { text: timestamp(ms), ms, cls: "stamp", title: raw };
+    }
     if (ADDRESS_RE.test(raw)) return { text: raw, cls: "mono copyable", title: "Click to copy" };
     return { text: raw, cls: "" };
   }
 
-  // <td> markup for one value, escaped.
+  function cellContent(view, full = false) {
+    if (view.ms != null) return timeTag(view.ms);
+    if (!full && view.exact && (view.compact || view.text !== view.exact)) {
+      const short = view.compact ? ` data-short="${escapeHtml(view.compact)}"` : "";
+      return `<button type="button" class="precision"${short} aria-pressed="false" data-other="${escapeHtml(view.exact)}" title="Show full precision">${escapeHtml(view.text)}</button>`;
+    }
+    return escapeHtml(full && view.exact ? view.exact : view.text);
+  }
+
+  document.addEventListener("click", e => {
+    const button = e.target.closest?.(".precision");
+    if (!button) return;
+    const prev = button.textContent;
+    button.textContent = button.dataset.other;
+    button.dataset.other = prev;
+    const open = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(open));
+    button.title = open ? "Show compact number" : "Show full precision";
+  });
+
   function td(field, value, extraCls) {
-    const view = cellView(field, value);
+    const view = cellView(field, value, extraCls === "metric-value");
     const cls = [view.cls, extraCls].filter(Boolean).join(" ");
-    return (
-      "<td" +
-      (cls ? ` class="${cls}"` : "") +
-      (view.title ? ` title="${escapeHtml(view.title)}"` : "") +
-      `>${escapeHtml(view.text)}</td>`
-    );
+    return `<td class="${cls}" title="${escapeHtml(view.title)}">${cellContent(view)}</td>`;
   }
 
   // Turns a failed response into a readable message (429, JSON {error}, or HTTP status).
@@ -115,7 +153,7 @@
   }
 
   async function requestJson(url, options) {
-    const res = await request(url, options);
+    const res = await request(url, options || { signal: AbortSignal.timeout(35000) });
     try {
       return await res.json();
     } catch (_) {
@@ -156,13 +194,9 @@
     el.textContent = text;
   }
 
-  function timeNow() {
-    return new Date().toLocaleTimeString();
-  }
-
   function rowsSummary(count) {
-    if (count === 0) return `No results · ${timeNow()}`;
-    return `${count} row${count === 1 ? "" : "s"} · ${timeNow()}`;
+    if (count === 0) return "No results";
+    return `${count} row${count === 1 ? "" : "s"}`;
   }
 
   // Disables the buttons while task runs; a click while they are disabled is ignored.
@@ -197,101 +231,62 @@
     });
   }
 
-  // Renders {fields, rows}: one row as a field/value table, several rows as a normal table.
-  function renderTable(container, data) {
-    const { fields, rows } = data;
-    container.classList.toggle("vertical-mode", rows.length === 1);
+  // Keep the successful, unformatted result in this page's memory only.
+  // A subsequent editor change, sort or cron run cannot change its export.
+  const results = new WeakMap();
 
-    if (rows.length === 0) {
-      container.innerHTML = "";
-      return;
-    }
-
-    if (rows.length === 1) {
-      const row = rows[0];
-      const body = fields
-        .map(
-          (f) =>
-            `<tr><th class="metric-name" scope="row">${escapeHtml(f)}</th>` +
-            td(f, row[f], "metric-value") +
-            "</tr>"
-        )
-        .join("");
-      container.innerHTML =
-        '<table><thead><tr><th class="vertical-header">Metric</th>' +
-        '<th class="vertical-header">Value</th></tr></thead>' +
-        `<tbody>${body}</tbody></table>`;
-      return;
-    }
-
-    // Right-align a column's header when every non-empty value in it is a number.
-    const numeric = fields.map((f) =>
-      rows.every((row) => row[f] === null || row[f] === undefined || NUMBER_RE.test(String(row[f])))
-    );
-    const head = fields
-      .map((f, i) => `<th${numeric[i] ? ' class="num"' : ""}>${escapeHtml(f)}</th>`)
-      .join("");
-    const body = rows
-      .map((row) => "<tr>" + fields.map((f) => td(f, row[f])).join("") + "</tr>")
-      .join("");
-    container.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-  }
-
-  // Runs a SQL query and renders the result; on failure the old result is cleared.
-  function runSqlInto({ sql, container, status, buttons, onResult, onError, apiBase }) {
+  function runSqlInto({ sql, container, status, buttons, onResult, onError, apiBase, preset, editor }) {
     if (!sql.trim()) {
       setStatus(status, "error", "Please enter a SQL query.");
       return Promise.resolve();
     }
-    return run(
-      {
-        buttons,
-        status,
-        onError: (err) => {
-          container.classList.remove("vertical-mode");
-          container.innerHTML = "";
-          if (onError) onError(err);
-        },
-      },
-      async () => {
-        const data = await runSql(sql, apiBase);
-        renderTable(container, data);
-        setStatus(status, data.rows.length ? "success" : "empty", rowsSummary(data.rows.length));
-        if (onResult) onResult(data);
+    return run({
+      buttons, status, onError: err => {
+        if (results.has(container)) status.textContent += " Showing the previous result.";
+        if (onError) onError(err);
       }
-    );
+    }, async () => {
+      const data = await runSql(sql, apiBase);
+      UI.renderTable(container, data, preset);
+      results.set(container, data);
+      setStatus(status, data.rows.length ? "success" : "empty", rowsSummary(data.rows.length));
+      if (editor) {
+        const hint = editor.closest(".sql-workspace")?.querySelector(".edit-hint");
+        if (hint) {
+          editor.oninput = () => { hint.hidden = editor.value === sql; };
+          editor.oninput();
+        }
+      }
+      if (onResult) onResult(data);
+    });
   }
 
-  // Downloads /api/sql-csv as a file; errors stay on the page instead of navigating away.
-  function downloadCsv({ sql, status, buttons, apiBase = "/api" }) {
-    if (!sql.trim()) {
-      setStatus(status, "error", "Please enter a SQL query.");
-      return Promise.resolve();
-    }
-    return run(
-      { buttons, status, loading: "Preparing CSV…", errorPrefix: "CSV download failed: " },
-      async () => {
-        const res = await request(apiBase + "/sql-csv", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sql })
-        });
-        const blob = await res.blob();
-        const match = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "");
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = match ? match[1] : "query_result.csv";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setStatus(status, "success", `CSV downloaded · ${timeNow()}`);
-      }
-    );
+  function resultCsv({ fields, rows }) {
+    return [fields.map(csvCell).join(","), ...rows.map(row => fields.map(k => csvCell(row[k])).join(","))].join("\r\n");
   }
 
-  // ---------- sTRX Top5 form (index.html and query.html) ----------
+  async function downloadCsv(panel) {
+    const { container, status, buttons } = panel;
+    if (!results.has(container)) await runSqlInto(panel);
+    const data = results.get(container);
+    if (!data) return;
+    return run({ buttons, status, loading: "Preparing CSV…", errorPrefix: "CSV download failed: " }, async () => {
+      const blob = new Blob([resultCsv(data)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "query_result.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatus(status, "success", `Exported last result · ${rowsSummary(data.rows.length)}`);
+    });
+  }
 
-  function setupTop5({ form, date, lookback, status, tableWrap, tbody, rawBox, raw }) {
+  // ---------- sTRX Top5 form ----------
+
+  function setupTop5({ form, date, lookback, status, tableWrap, rawBox, raw }) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
 
@@ -301,31 +296,18 @@
       const hideResult = () => {
         tableWrap.style.display = "none";
         rawBox.style.display = "none";
-        tbody.innerHTML = "";
+        tableWrap.replaceChildren();
       };
 
       run({ buttons: form.querySelector("button"), status, onError: hideResult }, async () => {
         const j = await requestJson(url);
 
-        tbody.innerHTML = j.data
-          .map(
-            (row) =>
-              "<tr>" +
-              `<td>${escapeHtml(row.time_utc)}</td>` +
-              `<td>${escapeHtml(row.type)}</td>` +
-              `<td><a class="mono" href="https://tronscan.org/#/transaction/${escapeHtml(row.txid)}"` +
-              ` title="${escapeHtml(row.txid)}" target="_blank" rel="noreferrer">` +
-              `${escapeHtml(row.txid.slice(0, 12))}…</a></td>` +
-              td("TRX", row.TRX) +
-              td("sTRX", row.sTRX) +
-              td("ratio", row.ratio) +
-              "</tr>"
-          )
-          .join("");
+        UI.renderTable(tableWrap, { fields: ["time_utc", "type", "txid", "TRX", "sTRX", "ratio"], rows: j.data }, "activity");
+
         tableWrap.style.display = "block";
         raw.textContent = JSON.stringify(j, null, 2);
         rawBox.style.display = "block";
-        setStatus(status, j.count ? "success" : "empty", `date=${j.date}, lookback=${j.lookback}h, count=${j.count}`);
+        setStatus(status, j.count ? "success" : "empty", `${j.count} events · ${j.lookback}h before ${j.date} 00:00 UTC`);
       });
     });
   }
@@ -339,7 +321,7 @@
     navigator.clipboard.writeText(el.dataset.copy || el.textContent.trim()).then(() => {
       el.classList.add("copied");
       setTimeout(() => el.classList.remove("copied"), 1200);
-    });
+    }).catch(() => {});
   });
 
   // ---------- snapshot time and freshness ----------
@@ -355,13 +337,6 @@
     );
   }
 
-  // UTC timestamp → "2026-11-26 20:01 HKT · 12:01 UTC" ("" if not a date).
-  function formatHktUtc(value) {
-    const d = value instanceof Date ? value : new Date(value);
-    if (value == null || isNaN(d.getTime())) return "";
-    return `${wallClock(d, 8)} HKT · ${wallClock(d, 0).slice(11)} UTC`;
-  }
-
   function ago(ms) {
     const min = Math.max(0, Math.round(ms / 60000));
     if (min < 1) return "just now";
@@ -371,31 +346,20 @@
     return `${Math.floor(h / 24)} days ago`;
   }
 
-  // Fills a .freshness badge: "Updated 35 min ago", amber once older than staleHours.
-  function setFreshness(el, value, staleHours) {
-    if (!el) return;
-    const d = new Date(value);
-    if (value == null || isNaN(d.getTime())) {
-      el.hidden = true;
-      return;
-    }
-    const age = Date.now() - d.getTime();
-    const stale = age > staleHours * 3600 * 1000;
-    el.hidden = false;
-    el.classList.add("freshness");
-    el.classList.toggle("freshness--stale", stale);
-    el.textContent = `Updated ${ago(age)}`;
-    el.title =
-      `Snapshot ${formatHktUtc(d)}` +
-      (stale ? `\nOlder than expected (snapshots normally arrive within ${staleHours}h).` : "");
+  function sample(el, key, value) {
+    el.dataset.sampled = key;
+    el.dataset.ms = String(value ? Date.parse(value) : 0);
+    window.dispatchEvent(new Event("sample"));
   }
 
   // One KPI tile; value may carry a unit shown smaller after it.
-  function kpi(label, value, sub, unit) {
+  function kpi(label, value, sub, unit, exact) {
+    const full = exact == null ? null : NUMBER_RE.test(String(exact)) ? formatNumber(String(exact)) : String(exact);
+    const display = full != null && full !== value ? cellContent({ text: value, exact: full }) : escapeHtml(value);
     return (
       '<div class="kpi">' +
       `<div class="kpi-label">${escapeHtml(label)}</div>` +
-      `<div class="kpi-value">${escapeHtml(value)}` +
+      `<div class="kpi-value">${display}` +
       (unit ? ` <span class="kpi-unit">${escapeHtml(unit)}</span>` : "") +
       "</div>" +
       (sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : "") +
@@ -490,11 +454,34 @@
     nav.className = "site-nav";
     nav.innerHTML =
       '<div class="site-nav-inner">' +
-      '<a class="site-brand" href="./">TRON Dashboards</a>' +
+      '<a class="site-brand" href="./" aria-label="TRON home"><img src="assets/tron.svg" width="96" height="30" alt="TRON"></a>' +
       '<button type="button" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav-menu">Menu</button>' +
       `<nav class="site-nav-menu" id="site-nav-menu" aria-label="Dashboards">${groups}</nav>` +
-      "</div>";
+      '<div class="preferences"><button class="zone" title="Change display time zone. Filters keep their labeled time zone." type="button"></button>' +
+      '<button type="button" class="theme"></button></div></div>';
     document.body.prepend(nav);
+    const clock = nav.querySelector(".zone");
+    const appearance = nav.querySelector(".theme");
+    clock.textContent = zone;
+    clock.onclick = () => {
+      zone = zone === "HKT" ? "UTC" : "HKT";
+      clock.textContent = zone;
+      savePref("ui:zone", zone);
+      document.querySelectorAll("time[data-ms]").forEach(el => el.textContent = timestamp(Number(el.dataset.ms)));
+      window.dispatchEvent(new Event("zonechange"));
+    };
+    function paint() {
+      document.documentElement.dataset.theme = theme;
+      appearance.textContent = theme === "light" ? "☀" : theme === "dark" ? "☾" : "◐";
+      appearance.title = `Theme: ${theme}. Switch theme`;
+      appearance.setAttribute("aria-label", appearance.title);
+    }
+    appearance.onclick = () => {
+      theme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+      savePref("ui:theme", theme);
+      paint();
+    };
+    paint();
 
     const toggle = nav.querySelector(".site-nav-toggle");
     toggle.addEventListener("click", () => {
@@ -503,6 +490,10 @@
     });
     markActive(nav);
     window.addEventListener("hashchange", () => markActive(nav));
+    nav.querySelector("nav").addEventListener("click", () => {
+      nav.classList.remove("open");
+      toggle.setAttribute("aria-expanded", "false");
+    });
   }
 
   // ---------- collapsible sections remember open/closed ----------
@@ -529,6 +520,9 @@
 
   function onReady() {
     mountNav();
+    document.querySelectorAll("button").forEach(b => {
+      if (b.textContent.includes("Download CSV")) b.title = "Download the last query result in SQL order. Run edits first.";
+    });
     rememberDetails();
   }
 
@@ -546,14 +540,12 @@
     runSql,
     setStatus,
     rowsSummary,
-    timeNow,
     run,
     runSqlInto,
     downloadCsv,
     setupTop5,
     kpi,
-    formatHktUtc,
-    setFreshness,
+    sample, cellView, cellContent, timestamp, timeTag, ago, resultCsv,
     NAV,
     navHref,
   };

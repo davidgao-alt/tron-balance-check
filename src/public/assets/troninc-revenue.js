@@ -2,9 +2,6 @@ const TABLE = "troninc_revenue_snapshots";
 
 const $ = (id) => document.getElementById(id);
 
-const LATEST = `(SELECT * FROM ${TABLE} ORDER BY snapshot_time_utc DESC LIMIT 1) s`;
-
-
 /* ======================================================
    NUMBER FORMATTING (cards)
    ====================================================== */
@@ -21,7 +18,6 @@ function usd(value) {
   return "$" + Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-
 /* ======================================================
    LATEST SNAPSHOT: cards, assets, votes
    ====================================================== */
@@ -29,50 +25,37 @@ function usd(value) {
 const kpi = UI.kpi;
 
 function renderKpis(r) {
-  $("latest-time").textContent = `Snapshot ${UI.formatHktUtc(r.snapshot_time_utc)} · id ${r.id}`;
-  // Snapshots run every two hours.
-  UI.setFreshness($("latest-fresh"), r.snapshot_time_utc, 3);
+  $("latest-time").textContent = `Snapshot #${r.id}`;
+  UI.sample($("latest-time"), "revenue", r.snapshot_time_utc);
 
   $("kpis").innerHTML = [
-    kpi("TRX available", amount(r.trx_available), "", "TRX"),
+    kpi("Total assets", usd(r.total_assets_usd), r.trx_price_usd == null ? "Price unavailable" : `TRX $${Number(r.trx_price_usd).toFixed(4)}`, null, r.total_assets_usd),
+    kpi("Total TRX", amount(r.trx_total), "Available + staked + unstaking"),
+    kpi("Available TRX", amount(r.trx_available)),
+    kpi("Claimable TRX", amount(r.claimable_reward_trx)),
+  ].join("");
+  $("resources").innerHTML = [
     kpi("TRX staked", amount(r.trx_staked),
       `Energy ${amount(r.trx_staked_energy)} · Bandwidth ${amount(r.trx_staked_bandwidth)}` +
       (Number(r.trx_delegated_out) ? ` · delegated out ${amount(r.trx_delegated_out)}` : ""), "TRX"),
     kpi("TRX unstaking", amount(r.trx_unstaking), `Withdrawable ${amount(r.trx_withdrawable)}`, "TRX"),
-    kpi("Total TRX", amount(r.trx_total), "Available + staked + unstaking", "TRX"),
-    kpi("Claimable voter/SR rewards", amount(r.claimable_reward_trx), "", "TRX"),
-    kpi("sTRX", amount(r.strx_balance)),
+    kpi("sTRX", amount(r.strx_balance), null, null, r.strx_balance),
     kpi("Votes", amount(r.votes_used), `TRON Power ${amount(r.vote_power)}`),
     kpi("Energy", amount(r.energy_available), `available of ${amount(r.energy_limit)}`),
     kpi("Bandwidth", amount(r.bandwidth_available), `available of ${amount(r.bandwidth_limit)}`),
-    kpi("Total assets (USD)", usd(r.total_assets_usd),
-      r.trx_price_usd === null ? "Tronscan prices unavailable" : `TRX $${Number(r.trx_price_usd).toFixed(4)}`),
   ].join("");
 }
 
-const ASSETS_SQL = `SELECT
-  a->>'token_abbr' AS token,
-  a->>'token_name' AS token_name,
-  CASE a->>'token_type' WHEN '0' THEN 'TRX' WHEN '10' THEN 'TRC10' WHEN '20' THEN 'TRC20' ELSE a->>'token_type' END AS type,
-  a->>'token_id' AS token_id,
-  a->>'balance' AS balance,
-  a->>'price_usd' AS price_usd,
-  a->>'value_usd' AS value_usd
-FROM ${LATEST}, jsonb_array_elements(s.assets) a
-ORDER BY (a->>'value_usd')::numeric DESC NULLS LAST`;
-
-// Runs a fixed query into a card; `emptyText` replaces "No results".
-function loadList(name, sql, emptyText) {
-  const status = $(`${name}-status`);
-  return UI.runSqlInto({
-    sql,
-    container: $(`${name}-result`),
-    status,
-    buttons: [],
-    onResult: (data) => {
-      if (!data.rows.length) UI.setStatus(status, "empty", emptyText);
-    }
-  });
+// Render the assets from the same snapshot as the wallet totals.
+function showAssets(assets) {
+  const type = { "0": "TRX", "10": "TRC10", "20": "TRC20" };
+  const rows = (Array.isArray(assets) ? assets : []).map(a => ({
+    token: a.token_abbr, token_name: a.token_name, type: type[a.token_type] ?? a.token_type,
+    token_id: a.token_id, balance: a.balance, price_usd: a.price_usd, value_usd: a.value_usd,
+  })).sort((a,b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1));
+  UI.renderTable($("assets-result"), { fields: Object.keys(rows[0] || {}), rows }, "assets");
+  UI.setStatus($("assets-status"), rows.length ? "success" : "empty",
+    rows.length ? UI.rowsSummary(rows.length) : "No assets available for this snapshot.");
 }
 
 async function loadLatest() {
@@ -86,18 +69,19 @@ async function loadLatest() {
 
     if (!data.rows.length) {
       $("kpis").innerHTML = "";
-      $("latest-fresh").hidden = true;
+      UI.sample($("latest-time"), "revenue", null);
+      $("latest-time").textContent = $("resources").innerHTML = "";
+      showAssets([]);
       UI.setStatus(status, "empty", "No snapshot yet.");
       return;
     }
 
     renderKpis(data.rows[0]);
+    showAssets(data.rows[0].assets);
     UI.setStatus(status, "", "");
   });
 
-  loadList("assets", ASSETS_SQL, "No assets in the latest snapshot (or Tronscan was unavailable).");
 }
-
 
 /* ======================================================
    HISTORY: Load / Run / CSV (same flow as sr.html)
@@ -132,7 +116,7 @@ function defaultSql() {
 function filteredSql(from, to) {
   let sql = `SELECT\n${selectList}\nFROM ${TABLE}\nWHERE 1=1\n`;
   if (from) sql += `AND ${HISTORY.timeColumn} >= '${from} 00:00:00'\n`;
-  if (to) sql += `AND ${HISTORY.timeColumn} <= '${to} 23:59:59'\n`;
+  if (to) sql += `AND ${HISTORY.timeColumn} < TIMESTAMP '${to} 00:00:00' + INTERVAL '24 hours'\n`;
   return sql + `ORDER BY id DESC\nLIMIT ${HISTORY.limit}\n`;
 }
 
@@ -141,10 +125,11 @@ let lastSql = "";
 
 function panel() {
   return {
-    sql: $("history-sql").value,
+    editor: $("history-sql"), sql: $("history-sql").value,
+    preset: $("history-sql").value === lastSql ? "revenue" : undefined,
     container: $("history-result"),
     status: $("history-status"),
-    buttons: document.querySelectorAll("#history-tab button")
+    buttons: document.querySelectorAll("#history-tab .toolbar button, #run-history")
   };
 }
 
@@ -173,7 +158,6 @@ function loadHistory() {
   runHistory();
 }
 
-
 /* ======================================================
    INITIAL LOAD
    ====================================================== */
@@ -184,4 +168,5 @@ document.getElementById("refresh-latest").addEventListener("click", loadLatest);
 document.getElementById("load-history").addEventListener("click", loadHistory);
 document.getElementById("history-csv").addEventListener("click", () => UI.downloadCsv(panel()));
 document.getElementById("run-history").addEventListener("click", runHistory);
-loadLatest().then(runHistory);
+loadLatest();
+runHistory();

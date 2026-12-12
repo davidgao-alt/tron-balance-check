@@ -18,18 +18,7 @@ function capacityError() {
   return new PublicQueryLimit(413, "Result exceeds 5,000 rows or 2 MiB. Select fewer columns or narrow the query.");
 }
 
-function csvCell(value: unknown) {
-  if (value == null) return "";
-  let text = typeof value === "object" ? (value instanceof Date ? value.toISOString() : JSON.stringify(value)) : String(value);
-  // PostgreSQL sends numeric and bigint values as strings. Keep ordinary signed
-  // numbers numeric, while treating other formula-like cells (including headers) as text.
-  if (typeof value === "string" &&
-      (/^[\s\x00-\x1f]*[=+@\-＝＋＠－]/u.test(text) || /^[\t\r\n]/.test(text)) &&
-      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) {
-    text = "'" + text;
-  }
-  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-}
+const csvCell: (value: unknown) => string = require("./public/assets/csv.js");
 
 export class PublicResult {
   private readonly parts: string[] = [];
@@ -83,6 +72,7 @@ export function createPublicPool(
     max: MAX_CONCURRENT,
     options: "-c client_connection_check_interval=500ms -c search_path=pg_catalog,dashboard_read -c standard_conforming_strings=on",
     connectionTimeoutMillis: 5000,
+    maxLifetimeSeconds: 240, // force a fresh TLS handshake between scheduled checks
     statement_timeout: 10000,
   });
   pool.on("error", () => console.warn("Public database connection closed"));
