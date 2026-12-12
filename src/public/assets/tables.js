@@ -13,7 +13,7 @@
     cmc_updated_utc: "CMC update", time_utc: "Time", type: "Event", txid: "Transaction", ratio: "TRX / sTRX",
     token: "Token", token_name: "Name", balance: "Balance", value_usd: "Value (USD)", price_usd: "Price (USD)",
   };
-  // The first three columns are always present on a phone. Disclosure shows all fields.
+  // Compact tables can hide columns on phones because the row details include every field.
   const presets = {
     sr: ["realtimeranking", "name", "realtimevotes", "votespercentage", "changevotes", "brokerage", "annualizedrate", "claimable_trx"],
     he: ["candidate_ranking", "candidate_name", "he_votes", "candidate_total_votes", "pct"],
@@ -37,6 +37,11 @@
     return sx * cmp(fx, fy);
   }
 
+  function sortIcon(order) {
+    const path = order ? "M2.5 8.5 6 5l3.5 3.5" : "M3 5l3-3 3 3M3 9l3 3 3-3";
+    return `<svg class="sort-icon" aria-hidden="true" width="12" height="14" viewBox="0 0 12 14"><path d="${path}"/></svg>`;
+  }
+
   const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
   const pageSize = 50;
   function render(container, data, preset) {
@@ -50,7 +55,7 @@
     const peak = ranking ? Math.max(1, ...rows.map(r => Number(r[share]) || 0)) : 0;
     let sort = ranking ? columns[0] : null;
     let direction = 1, start = 0;
-    const expanded = new Set();
+    const expanded = container.hasAttribute("data-flat-rows") ? null : new Set();
     container.classList.toggle("vertical-mode", vertical);
     container.dataset.layout = preset || "query";
     container.replaceChildren();
@@ -68,6 +73,7 @@
     scroll.setAttribute("aria-label", "Results");
     const table = document.createElement("table");
     table.className = "grid-table";
+    if (preset && expanded) table.classList.add("compact");
     scroll.append(table);
     const pager = document.createElement("div");
     pager.className = "pager";
@@ -91,9 +97,9 @@
       }
       if (index === keyColumn) {
         cls += " identity";
-        const description = ranking ? String(value ?? "candidate") : "row " + (id + 1);
-        const toggle = `<button type="button" class="reveal" data-row="${id}" aria-label="Details for ${esc(description)}" aria-expanded="${expanded.has(id)}"><span aria-hidden="true">›</span>`;
-        html = ranking ? toggle + html + "</button>" : toggle + "</button>" + html;
+        if (expanded) {
+          html = `<button type="button" class="reveal" data-row="${id}" aria-label="Details for row ${id + 1}" aria-expanded="${expanded.has(id)}"><span aria-hidden="true">›</span></button>` + html;
+        }
       }
       return `<td class="${cls}"${view.title ? ` title="${esc(view.title)}"` : ""}>${html}</td>`;
     }
@@ -102,12 +108,12 @@
         const caption = preset ? (key === "type" && preset === "assets" ? "Type" : captions[key] || key) : key;
         const order = sort === key ? (direction === 1 ? "ascending" : "descending") : "";
         return `<th scope="col" class="${numbers.has(key) ? "num" : ""}${i === keyColumn ? " identity" : ""}"${order ? ` aria-sort="${order}"` : ""}>` +
-          `<button class="sort" type="button" title="Sort by ${esc(key)}" data-sort="${i}">${esc(caption)}<span aria-hidden="true">${order ? (direction === 1 ? "↑" : "↓") : "↕"}</span></button></th>`;
+          `<button class="sort" type="button" title="Sort by ${esc(key)}" data-sort="${i}">${esc(caption)}${sortIcon(order)}</button></th>`;
       }).join("");
       const body = ordered.slice(start, start + pageSize).map(id => {
         const row = rows[id];
         const main = "<tr>" + columns.map((key, index) => cell(row, key, index, id)).join("") + "</tr>";
-        if (!expanded.has(id)) return main;
+        if (!expanded?.has(id)) return main;
         const details = fields.map(key => {
           const value = row[key];
           const view = UI.cellView(key, value, true);
@@ -133,7 +139,7 @@
     if (sort) sortRows();
     draw();
     table.onclick = event => {
-      const button = event.target.closest("[data-sort], [data-row]");
+      const button = event.target.closest(expanded ? "[data-sort], [data-row]" : "[data-sort]");
       if (!button) return;
       const { sort: index, row } = button.dataset;
       if (index != null) {

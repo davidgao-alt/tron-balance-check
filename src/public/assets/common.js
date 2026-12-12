@@ -531,7 +531,7 @@
     footer.className = "site-footer";
     footer.innerHTML =
       '<span>Developed by <strong>David Gao</strong></span>' +
-      `<span>© ${new Date().getFullYear()} All rights reserved.</span>`;
+      `<span>© ${new Date().getFullYear()} TRON. All rights reserved.</span>`;
     document.body.append(footer);
   }
 

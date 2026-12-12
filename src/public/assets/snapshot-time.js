@@ -24,17 +24,13 @@
       const sample = Number(document.querySelector(`[data-sampled="${key}"]`)?.dataset.ms);
       const at = sample || feed?.latest;
       const confirmed = feed?.state && feed.state !== "unknown" && now - summary.checkedAt < 12 * 60000;
-      const gaps = (feed?.missing || []).filter(t => !(sample >= t && sample < t + feed.hours * 3600000));
       let state = confirmed ? feed.state : "unknown";
       if (confirmed && sample >= feed.due) state = "ok";
       const hint = { stale: "Overdue", late: "Delayed", unknown: "Status unavailable", ok: "" }[state];
       const newer = sample && feed?.latest > sample;
-      const expanded = el.querySelector("details")?.open;
       el.className = "feed-time " + state;
       el.innerHTML = (at ? `<span>${newer ? "Showing" : "Latest"} ${UI.timeTag(at)} · ${UI.ago(now-at)}${newer ? " · Newer data available" : ""}</span>` : "") +
-        (hint ? `<strong>${hint}</strong>` : "") +
-        (gaps.length ? `<details ${expanded ? "open" : ""}><summary>${gaps.length} missing · 7d</summary>` +
-          `<div>Scheduled times without a snapshot<div>${gaps.map(UI.timeTag).join("<br>")}</div></div></details>` : "");
+        (hint ? `<strong>${hint}</strong>` : "");
     }
   }
   let checking = false;

@@ -27,6 +27,28 @@ test("display times can cross midnight without double-converting historical HKT 
   }
 });
 
+test("snapshot badges keep the latest time and current delay without listing past gaps", async () => {
+  const badge = { dataset: {} };
+  const now = Date.now();
+  const feed = { state: "late", latest: now - 7200000, missing: [now - 14400000], hours: 2 };
+  vm.runInNewContext(readFileSync("src/public/assets/snapshot-time.js", "utf8"), {
+    location: { pathname: "/sr.html", hash: "" },
+    window: { addEventListener() {} }, setInterval() {}, AbortSignal,
+    document: {
+      createElement: () => badge, querySelector: () => null,
+      querySelectorAll: () => [badge], addEventListener() {},
+    },
+    UI: {
+      requestJson: async () => ({ feeds: { sr: feed }, checkedAt: now }),
+      timeTag: String, ago: () => "2h ago",
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(badge.innerHTML, new RegExp(`Latest ${feed.latest} · 2h ago`));
+  assert.match(badge.innerHTML, /Delayed/);
+  assert.doesNotMatch(badge.innerHTML, /missing|7d|<details/i);
+});
+
 test("both treasury editors select the latest snapshot in today's 07:00–09:00 HKT window", async () => {
   const { validateDashboardSql } = require("../dist/dashboard-sql");
   const { datasets } = require("../dist/public-tables");
@@ -63,6 +85,32 @@ test("browser and API exports preserve precision, escaping, formula protection a
   assert.equal(ui.cellView("id",rows[0].id).text,rows[0].id);
   assert.equal(ui.cellView("amount",rows[1].amount).exact,"900,000,000,000,000.123456");
   assert.doesNotMatch(ui.td("label","<script>"),/<script>/);
+});
+
+test("SR and HE results have no row toggles, including custom queries, while Wallet retains its details", () => {
+  const UI = helpers();
+  const html = readFileSync("src/public/sr.html", "utf8");
+  let table;
+  const document = { createElement(tag) {
+    const el = { append() {}, setAttribute() {}, classList: { add() {} } };
+    if (tag === "table") table = el;
+    return el;
+  }};
+  vm.runInNewContext(readFileSync("src/public/assets/tables.js", "utf8"), { UI, document });
+  const data = { fields: ["realtimeranking", "name", "candidate_ranking", "candidate_name", "id"],
+    rows: [2, 1].map(id => ({ id, realtimeranking: id, name: "SR " + id, candidate_ranking: id, candidate_name: "HE " + id })) };
+  for (const tab of ["sr", "he", "wallet"]) {
+    const tag = html.match(new RegExp(`<div [^>]*id="${tab}-result"[^>]*>`))?.[0] || "";
+    const container = { append() {}, replaceChildren() {}, dataset: {}, classList: { toggle() {} },
+      hasAttribute: name => tag.includes(name) };
+    for (const preset of [tab, undefined]) {
+      UI.renderTable(container, data, preset);
+      assert.match(table.innerHTML, /data-sort=/);
+      assert.match(table.innerHTML, /class="sort-icon" aria-hidden="true"/);
+      if (tab === "wallet") assert.match(table.innerHTML, /class="reveal"/);
+      else assert.doesNotMatch(table.innerHTML, /class="reveal"|data-row=|class="disclosure"/);
+    }
+  }
 });
 
 test("all navigation targets and eight SQL editors ship with their schema and local assets", () => {
