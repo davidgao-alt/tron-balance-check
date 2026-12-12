@@ -87,6 +87,36 @@ test("browser and API exports preserve precision, escaping, formula protection a
   assert.doesNotMatch(ui.td("label","<script>"),/<script>/);
 });
 
+test("expanding a number keeps it between the sticky column and the results edge", () => {
+  const clicks = [];
+  const document = {
+    readyState: "loading",
+    addEventListener(type, handler) { if (type === "click") clicks.push(handler); },
+  };
+  const context = { document, window: {} };
+  for (const file of ["csv", "common"]) vm.runInNewContext(readFileSync("src/public/assets/" + file + ".js", "utf8"), context);
+  const grid = { clientWidth: 294, scrollWidth: 420, scrollLeft: 60, getBoundingClientRect: () => ({ left: 13, right: 307 }) };
+  const row = { querySelector: () => ({ contains: () => false, getBoundingClientRect: () => ({ right: 110 }) }) };
+  const full = "180,222,608,051.18387";
+  for (const [left, right] of [[178, 310], [85, 217], [130, 262]]) {
+    grid.scrollLeft = 60;
+    const target = {
+      dataset: { other: full }, textContent: "180.22B",
+      closest: selector => ({ ".precision": target, ".scroll-grid": grid, tr: row })[selector],
+      getBoundingClientRect: () => ({ left, right }),
+      getAttribute: key => target[key], setAttribute: (key, value) => { target[key] = value; },
+    };
+    for (const click of clicks) click({ target });
+    const shift = grid.scrollLeft - 60;
+    assert.equal(target.textContent, full);
+    assert.ok(left - shift >= 110 && right - shift <= 307);
+    if (left === 130) assert.equal(shift, 0);
+    for (const click of clicks) click({ target });
+    assert.equal(target.textContent, "180.22B");
+    assert.equal(grid.scrollLeft, 60 + shift);
+  }
+});
+
 test("SR and HE results have no row toggles, including custom queries, while Wallet retains its details", () => {
   const UI = helpers();
   const html = readFileSync("src/public/sr.html", "utf8");

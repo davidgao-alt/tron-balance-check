@@ -114,6 +114,18 @@
     const open = button.getAttribute("aria-pressed") !== "true";
     button.setAttribute("aria-pressed", String(open));
     button.title = open ? "Show compact number" : "Show full precision";
+
+    // A wider value can extend beyond the phone screen or behind the sticky
+    // first column. Move only the results scroller, never the page.
+    const grid = open && button.closest(".scroll-grid");
+    if (grid && grid.scrollWidth > grid.clientWidth) {
+      const pinned = button.closest("tr")?.querySelector(".identity");
+      const bounds = grid.getBoundingClientRect();
+      const start = pinned && !pinned.contains(button) ? pinned.getBoundingClientRect().right : bounds.left;
+      const { left, right } = button.getBoundingClientRect();
+      if (right > bounds.right - 5) grid.scrollLeft += Math.ceil(right - bounds.right) + 5;
+      else if (left < start + 5) grid.scrollLeft -= Math.ceil(start - left) + 5;
+    }
   });
 
   function td(field, value, extraCls) {

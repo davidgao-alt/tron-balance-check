@@ -270,31 +270,64 @@ td.clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis }
 }
 @container results (max-width: 620px) {
   .grid-table.compact tr > :nth-child(n+4) { display: none }
-  .grid-table.compact { table-layout: fixed }
-  .grid-table { font-size: 12px }
+  /* Auto layout keeps hidden columns out of the width calculation even
+     when the details row spans all of the original columns. */
+  .grid-table { font-size: 12px; table-layout: auto }
   [data-layout=query] .grid-table th { min-width: 100px }
-  [data-layout=query] .grid-table td { max-width: 155px }
+  [data-layout=query] .grid-table td:not(.num) { max-width: 155px }
   .grid-table th, .grid-table td { padding-inline: 5px; white-space: normal; overflow-wrap: anywhere }
   .grid-table th { font-size: 11px }
-  .grid-table .sort { overflow-wrap: anywhere; max-width: 100% }
   .sort-icon { width: 10px; margin-left: 3px }
-  :is([data-layout=sr],[data-layout=he]) .grid-table thead th { padding-block: 0 }
-  :is([data-layout=sr],[data-layout=he]) .grid-table .sort { min-height: 40px; width: 100% }
-  .grid-table.compact td:first-child:not([colspan]) { width: 36% }
-  :is([data-layout=sr],[data-layout=he]) .grid-table :is(th,td,.sort,.precision) {
+  .grid-table thead th { padding-block: 0 }
+  .grid-table .sort { min-height: 40px; width: 100%; overflow-wrap: anywhere }
+  .grid-table :is(td.num,.precision), .grid-table.compact .sort,
+  :is([data-layout=sr],[data-layout=he]) .grid-table :is(th,td,.sort) {
     white-space: nowrap; overflow-wrap: normal;
   }
-  .grid-table .reveal { overflow-wrap: anywhere; max-width: 100% }
+  .grid-table .reveal { padding-right: 4px }
   .grid-table .stamp time { font-size: 11px }
-  [data-short][aria-pressed=false] { font-size: 0 }
-  [data-short][aria-pressed=false]::after { content: attr(data-short); font-size: 12px }
+  .grid-table.compact td.stamp { white-space: nowrap }
+  .grid-table.compact td.stamp time {
+    display: inline-block; vertical-align: middle; width: 12ch;
+    white-space: normal; overflow-wrap: normal;
+  }
+  /* WebKit can still reserve the width of the full value at font-size 0. */
+  .precision[data-short][aria-pressed=false] {
+    font-size: 0; white-space: normal; overflow-wrap: anywhere; max-width: 100%;
+  }
+  [data-short][aria-pressed=false]::after { content: attr(data-short); font-size: 12px; white-space: nowrap }
   [data-layout=supply] .grid-table td.num { font-size: 11px }
-  [data-layout=wallet] .grid-table th:first-child { width: 38% }
-  [data-layout=wallet] .grid-table th:nth-child(2) { width: 17% }
-  [data-layout=wallet] .grid-table th:nth-child(3) { width: 45% }
-  .grid-table .precision { max-width: 100% }
-  .grid-table .stamp .reveal { float: left }
-  .disclosure dl { grid-template-columns: 1fr 1fr }
+  [data-layout=assets] .grid-table .identity { max-width: 36cqi }
+  .disclosure dl { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@container results (max-width: 330px) {
+  [data-layout=supply] .grid-table :is(th,td) { padding-inline: 3px }
+  [data-layout=supply] .grid-table th { font-size: 10px; letter-spacing: -.25px }
+  [data-layout=supply] .sort-icon { margin-left: 1px }
+}
+/* Let a long field name or value take its own line instead of breaking
+   the identifier or the number in the middle of a fixed-width cell. */
+@container (max-width: 540px) {
+  :is(.vertical-mode table,table.kv,.schema-table table),
+  :is(.vertical-mode,table.kv,.schema-table) :is(thead,tbody) { display: block }
+  :is(.vertical-mode,table.kv,.schema-table) tr, .disclosure dl > div {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 2px 10px; padding: 8px 10px; border-bottom: 1px solid var(--border);
+  }
+  :is(.vertical-mode,table.kv,.schema-table) thead { background: var(--surface-muted) }
+  :is(.vertical-mode,table.kv,.schema-table) tbody tr:last-child { border-bottom: 0 }
+  :is(.vertical-mode,table.kv,.schema-table) tr > :is(th,td) {
+    width: auto; max-width: 100%; padding: 0; border: 0; background: transparent;
+  }
+  :is(.vertical-mode,table.kv,.schema-table) tr > td, .disclosure dd {
+    margin: 0 0 0 auto; text-align: right;
+  }
+  .schema-table tr { padding: 6px 2px }
+  .schema-table tbody td { color: var(--text-muted) }
+  .disclosure dl { grid-template-columns: minmax(0,1fr); gap: 0; padding: 4px 12px }
+  .disclosure dl > div { padding-inline: 0 }
+  .disclosure dl > div:last-child { border-bottom: 0 }
+  .disclosure dd { max-width: 100%; overflow-wrap: anywhere }
 }
 /* On phones, fit rank, name and votes on one screen. Keep names visible
    when swiping across the remaining metrics. Only names can wrap. */
@@ -352,6 +385,11 @@ td.clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis }
   .page-sub { font-size: 12px }
   .page-sub .mono { font-size: 11px }
   .page-header { margin-bottom: 16px }
+  .feed-time { display: grid; grid-template-columns: 7px minmax(0,1fr); align-items: start }
+  .feed-time::before { margin-top: 5px }
+  .feed-time span { text-wrap: balance }
+  .feed-time time { white-space: nowrap }
+  .feed-time strong { grid-column: 2 }
   #msg-top5:not(:empty), #sqlStatus:not(:empty) { margin-top: 12px }
   .toolbar button { font-size: 12px; padding-inline: 10px }
   .site-nav-toggle { font-size: 12px }
@@ -362,6 +400,7 @@ td.clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis }
 }
 
 @media(max-width: 370px) {
+  .feed-time, .table-wrap .copyable { font-size: 11px }
   button[data-action=sql]::before, button[id*=csv]::before, button[data-action=csv]::before { display: none }
   .toolbar button { padding-inline: 8px }
 }
@@ -419,6 +458,7 @@ td.clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis }
 }
 
 .schema-body {
+  container-type: inline-size;
   max-height: min(45vh, 20rem);
   padding: 10px;
   overflow: auto;
