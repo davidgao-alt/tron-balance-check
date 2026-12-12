@@ -27,6 +27,26 @@ test("display times can cross midnight without double-converting historical HKT 
   }
 });
 
+test("both treasury editors select the latest snapshot in today's 07:00–09:00 HKT window", async () => {
+  const { validateDashboardSql } = require("../dist/dashboard-sql");
+  const { datasets } = require("../dist/public-tables");
+  const elements = {};
+  vm.runInNewContext(readFileSync("src/public/assets/mstr-sharplink-view.js", "utf8"), {
+    document: { getElementById: id => elements[id] ??= {} },
+    UI: { run() {} },
+  });
+  for (const key of ["mstr", "sharplink"]) {
+    const { value } = elements[`${key}-sql`];
+    await validateDashboardSql(value, datasets.mstr);
+    const sql = value.replace(/\s+/g, " ");
+    assert.ok(sql.includes(`FROM ${key}_snapshots`));
+    const midnight = "date_trunc('day', now(), 'Asia/Hong_Kong')";
+    assert.ok(sql.includes(`timestamp_utc >= ${midnight} + INTERVAL '07:00'`));
+    assert.ok(sql.includes(`timestamp_utc < ${midnight} + INTERVAL '09:00'`));
+    assert.match(sql, /ORDER BY timestamp_utc DESC, id DESC\s+LIMIT 1;$/);
+  }
+});
+
 test("browser and API exports preserve precision, escaping, formula protection and SQL order", () => {
   const ui=helpers();
   const rows = [

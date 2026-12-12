@@ -194,61 +194,16 @@
       );
     }
 
-    // ============ History: default SQL ============
-
-    function getTodayHkt0730WindowUtcIso() {
-      // Current time (UTC)
-      const now = new Date();
-      const utcMs = now.getTime();
-
-      // Shift to HKT (UTC+8) to get today's date there
-      const hktMs = utcMs + 8 * 60 * 60 * 1000;
-      const hktNow = new Date(hktMs);
-
-      const y = hktNow.getUTCFullYear();
-      const m = hktNow.getUTCMonth(); // 0-based
-      const d = hktNow.getUTCDate();
-
-      // HKT 07:30 => UTC  -1:30
-      const startUtc = new Date(Date.UTC(y, m, d, -1, 30, 0));
-      // HKT 08:00 => UTC  0:00
-      const endUtc = new Date(Date.UTC(y, m, d, 0, 0, 0));
-
-      return {
-        startIso: startUtc.toISOString(),
-        endIso: endUtc.toISOString(),
-      };
-    }
-
-    function initDefaultSqlForQueries() {
-      const mstrSql = document.getElementById("mstr-sql");
-      const sharplinkSql = document.getElementById("sharplink-sql");
-
-      const { startIso, endIso } = getTodayHkt0730WindowUtcIso();
-
-      const whereBlock =
-        `WHERE timestamp_utc >= '${startIso}'\n` +
-        `  AND timestamp_utc < '${endIso}'`;
-
-      mstrSql.value =
-        `SELECT *\n` +
-        `FROM mstr_snapshots\n` +
-        `${whereBlock}\n` +
-        `ORDER BY timestamp_utc ASC\n` +
-        `LIMIT 1;`;
-
-      sharplinkSql.value =
-        `SELECT *\n` +
-        `FROM sharplink_snapshots\n` +
-        `${whereBlock}\n` +
-        `ORDER BY timestamp_utc ASC\n` +
-        `LIMIT 1;`;
-    }
-
-    // ============ History: run SQL ============
-
+    // Use the Hong Kong date at query time, including when a tab stays open overnight.
     function bindHistory(key) {
       const editor = document.getElementById(`${key}-sql`);
+      editor.value = `SELECT *
+FROM ${key}_snapshots
+WHERE timestamp_utc >= date_trunc('day', now(), 'Asia/Hong_Kong') + INTERVAL '07:00'
+  AND timestamp_utc <  date_trunc('day', now(), 'Asia/Hong_Kong') + INTERVAL '09:00'
+ORDER BY timestamp_utc DESC, id DESC
+LIMIT 1;`;
+
       const status = document.getElementById(`${key}-sql-status`);
       const container = document.getElementById(`${key}-sql-result`);
       const run = document.getElementById(`run-${key}-sql-btn`);
@@ -260,5 +215,4 @@
 
     bindHistory("mstr");
     bindHistory("sharplink");
-    initDefaultSqlForQueries();
     loadLatestOnly();
