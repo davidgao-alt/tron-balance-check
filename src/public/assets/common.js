@@ -48,7 +48,7 @@
     try { localStorage.setItem(key, value); } catch { /* session only */ }
   };
   let zone = readPref("ui:zone", "HKT") === "UTC" ? "UTC" : "HKT";
-  let theme = readPref("ui:theme", "system");
+  let theme = readPref("ui:theme", "dark");
   if (document.documentElement) document.documentElement.dataset.theme = theme;
 
   function timestamp(value) {
@@ -473,7 +473,14 @@
     };
     function paint() {
       document.documentElement.dataset.theme = theme;
-      appearance.textContent = theme === "light" ? "☀" : theme === "dark" ? "☾" : "◐";
+      const icons = {
+        light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+        dark: '<path d="M21 14A9.2 9.2 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/>',
+        system: '<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8m-4-3v3"/>',
+      };
+      appearance.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        (icons[theme] || icons.system) + '</svg>';
       appearance.title = `Theme: ${theme}. Switch theme`;
       appearance.setAttribute("aria-label", appearance.title);
     }
