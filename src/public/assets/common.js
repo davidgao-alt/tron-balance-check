@@ -454,7 +454,8 @@
     nav.className = "site-nav";
     nav.innerHTML =
       '<div class="site-nav-inner">' +
-      '<a class="site-brand" href="./">Dashboard</a>' +
+      '<a class="site-brand" href="./"><img src="assets/snapshot.svg" width="36" height="36" alt="">' +
+      '<span>Tron Snapshot <span>Dashboards</span></span></a>' +
       '<button type="button" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav-menu">Menu</button>' +
       `<nav class="site-nav-menu" id="site-nav-menu" aria-label="Dashboards">${groups}</nav>` +
       '<div class="preferences"><button class="zone" title="Change display time zone. Filters keep their labeled time zone." type="button"></button>' +

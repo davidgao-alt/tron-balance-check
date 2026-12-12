@@ -68,10 +68,13 @@ test("browser and API exports preserve precision, escaping, formula protection a
 test("all navigation targets and eight SQL editors ship with their schema and local assets", () => {
   const files = new Set(readdirSync("src/public"));
   assert.equal(helpers().NAV.flatMap(group=>group.items).length,8);
+  assert.match(readFileSync("src/public/assets/snapshot.svg", "utf8"), /<svg /);
   let editors = 0;
   for (const file of files) {
     if (!file.endsWith(".html")) continue;
     const html = readFileSync("src/public/"+file,"utf8");
+    assert.match(html, /Tron Snapshot Dashboards<\/title>/);
+    assert.match(html, /rel="icon" href="assets\/snapshot\.svg"/);
     editors += (html.match(/data-schema-tables=/g)||[]).length;
     if (html.includes("<textarea")) assert.match(html,/assets\/sql-schema.js/);
     for (const [,asset] of html.matchAll(/src="(assets\/[^"]+\.js)"/g)) {
