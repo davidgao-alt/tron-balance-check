@@ -454,7 +454,7 @@
     nav.className = "site-nav";
     nav.innerHTML =
       '<div class="site-nav-inner">' +
-      '<a class="site-brand" href="./" aria-label="TRON home"><img src="assets/tron.svg" width="96" height="30" alt="TRON"></a>' +
+      '<a class="site-brand" href="./">Dashboard</a>' +
       '<button type="button" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav-menu">Menu</button>' +
       `<nav class="site-nav-menu" id="site-nav-menu" aria-label="Dashboards">${groups}</nav>` +
       '<div class="preferences"><button class="zone" title="Change display time zone. Filters keep their labeled time zone." type="button"></button>' +
@@ -518,8 +518,18 @@
     });
   }
 
+  function mountFooter() {
+    const footer = document.createElement("footer");
+    footer.className = "site-footer";
+    footer.innerHTML =
+      '<span>Developed by <strong>David Gao</strong></span>' +
+      `<span>© ${new Date().getFullYear()} All rights reserved.</span>`;
+    document.body.append(footer);
+  }
+
   function onReady() {
     mountNav();
+    mountFooter();
     document.querySelectorAll("button").forEach(b => {
       if (b.textContent.includes("Download CSV")) b.title = "Download the last query result in SQL order. Run edits first.";
     });

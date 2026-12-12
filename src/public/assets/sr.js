@@ -141,7 +141,7 @@ function showTab() {
 
   document.getElementById("page-title").textContent = TABS[tab].title;
   document.getElementById("page-sub").textContent = TABS[tab].sub;
-  document.title = `${TABS[tab].title} · TRON Dashboards`;
+  document.title = `${TABS[tab].title} · Dashboard`;
 
   // A panel is only queried once it is opened.
   if (!loaded[tab]) runTab(tab);

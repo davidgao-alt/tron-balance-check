@@ -23,25 +23,36 @@
 :root[data-theme=dark] { color-scheme: dark }
 * { box-sizing: border-box }
 [hidden], .ui-status:empty, .table-wrap:empty, .feed-time:empty, .kpi-grid:empty { display: none !important }
-body { margin: 0; background: var(--surface); color: var(--text); font: 13px/1.5 var(--font); font-variant-numeric: tabular-nums }
+body {
+  display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+  margin: 0; background: var(--surface); color: var(--text); font: 13px/1.5 var(--font); font-variant-numeric: tabular-nums
+}
 h1, h2, h3, p, dl, dd { margin: 0 }
 h1, h2, h3 { color: var(--text-head); line-height: 1.3; font-weight: 650 }
 a { color: var(--primary); text-underline-offset: 3px }
 a:hover { color: var(--primary-hover) }
 .mono, code { font: 12px/1.5 var(--mono) }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
-.page, .site-nav-inner { max-width: 1500px; margin: auto; padding-inline: clamp(22px, 3vw, 50px) }
-.page { padding-block: 27px 64px }
+.page, .site-nav-inner, .site-footer { width: 100%; max-width: 1500px; margin-inline: auto; padding-inline: clamp(22px, 3vw, 50px) }
+.page { padding-block: 27px 32px }
+.site-footer {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 16px;
+  margin-top: auto; padding-block: 18px; border-top: 1px solid var(--border);
+  color: var(--text-muted); font-size: 12px;
+}
+.site-footer strong { font-weight: 600; color: var(--text) }
 .site-nav { border-bottom: 1px solid var(--border) }
 .site-nav-inner, .site-nav-menu, .site-nav-group, .site-brand, .preferences { display: flex; align-items: center }
 .site-nav-inner { gap: clamp(14px, 1.8vw, 32px); white-space: nowrap }
-.site-brand { position: relative; flex: none }
-.site-brand img { width: 86px; height: auto }
-/* Keep TRON's red symbol intact and give only the wordmark contrast in dark mode. */
-.site-brand::after {
-  content: ""; position: absolute; inset: 0; clip-path: inset(0 0 0 33%);
-  background: light-dark(transparent, #fff); mask: url(tron.svg) center / contain no-repeat;
+.site-brand {
+  flex: none; gap: 8px; text-decoration: none; color: var(--text-head);
+  font-size: 17px; font-weight: 700; letter-spacing: -.55px;
 }
+.site-brand::before {
+  content: ""; width: 7px; height: 7px; border-radius: 1.5px; margin: 0 9px 9px 0;
+  background: var(--primary); box-shadow: 9px 0 var(--bar), 0 9px var(--bar), 9px 9px var(--primary);
+}
+.site-brand:hover { color: var(--primary) }
 .site-nav-toggle, .site-nav-label { display: none }
 .site-nav-menu { flex: 1; justify-content: space-evenly; gap: 14px }
 .site-nav-group { gap: clamp(12px, 1.4vw, 28px) }
@@ -221,8 +232,9 @@ td.clip { max-width: 340px; overflow: hidden; text-overflow: ellipsis }
 }
 @media(max-width: 640px) {
   .page { padding: 18px 14px 38px }
-  .site-nav-inner { padding-inline: 14px }
-  .site-brand img { width: 78px }
+  .site-nav-inner, .site-footer { padding-inline: 14px }
+  .site-brand { font-size: 16px }
+  .site-footer { flex-direction: column; padding-block: 14px }
   .page-title { font-size: 22px }
   .page-sub { font-size: 12px }
   .page-sub .mono { font-size: 11px }

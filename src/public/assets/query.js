@@ -17,7 +17,7 @@
       document.getElementById("page-title").textContent = VIEWS[view].title;
       document.getElementById("page-sub").textContent = VIEWS[view].sub;
       if (view === "sql" && !loaded) { loaded = true; UI.runSqlInto(panel()); }
-      document.title = `${VIEWS[view].title} · TRON Dashboards`;
+      document.title = `${VIEWS[view].title} · Dashboard`;
     }
 
     window.addEventListener("hashchange", showView);
